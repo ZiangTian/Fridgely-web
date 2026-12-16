@@ -646,7 +646,7 @@
 /* MARK: Confirm */
 
 .confirm {
-  padding: 28px 20px calc(16px + var(--safe-bottom));
+  padding: 28px 20px calc(16px + var(--sheet-safe-bottom, var(--safe-bottom)));
   text-align: center;
 }
 

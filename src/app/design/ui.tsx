@@ -34,14 +34,35 @@ export function Screen({
   /** Stays in reach at the bottom of the screen, above the tab bar. */
   below?: ReactNode;
 }) {
+  const titleRef = useRef<HTMLHeadingElement>(null);
+  const [collapsed, setCollapsed] = useState(false);
+
+  // When the large title scrolls up under the toolbar, show a small one there instead.
+  useEffect(() => {
+    const heading = titleRef.current;
+    if (!heading || typeof IntersectionObserver === "undefined") return;
+    const observer = new IntersectionObserver(
+      ([entry]) => setCollapsed(!entry.isIntersecting && entry.boundingClientRect.top < 100),
+      { rootMargin: "-52px 0px 0px 0px" },
+    );
+    observer.observe(heading);
+    return () => observer.disconnect();
+  }, []);
+
   return (
     <div className="screen">
-      <header className="screen-header">
-        <div className="toolbar">
-          <div className="toolbar-side">{leading}</div>
-          <div className="toolbar-side toolbar-trailing">{trailing}</div>
+      {/* Outside the header, so it stays at the top for the whole page. */}
+      <div className={cx("toolbar", collapsed && "is-collapsed")}>
+        <div className="toolbar-side">{leading}</div>
+        <div className="toolbar-title" aria-hidden="true">
+          {title}
         </div>
-        <h1 className="large-title">{title}</h1>
+        <div className="toolbar-side toolbar-trailing">{trailing}</div>
+      </div>
+      <header className="screen-header">
+        <h1 className="large-title" ref={titleRef}>
+          {title}
+        </h1>
         {subtitle ? <p className="large-subtitle">{subtitle}</p> : <p className="large-subtitle" aria-hidden="true">&nbsp;</p>}
       </header>
       <main className="screen-body">{children}</main>
@@ -127,6 +148,130 @@ export function BackButton({ onClick, label = "Back" }: { onClick: () => void; l
 const SheetDepth = createContext(0);
 
 /**
+ * Marks the page while any sheet is open, and dims the status bar's colour with the
+ * sheet's scrim so the top of the screen darkens as one piece.
+ */
+function syncOpenSheets() {
+  const open = document.querySelector("dialog.sheet[open]") !== null;
+  document.documentElement.classList.toggle("has-sheet", open);
+  for (const meta of document.querySelectorAll<HTMLMetaElement>('meta[name="theme-color"]')) {
+    meta.dataset.base ??= meta.content;
+    const color = open ? meta.dataset.dimmed : meta.dataset.base;
+    if (color && meta.content !== color) meta.content = color;
+  }
+}
+
+/**
+ * Lets a sheet be dragged down by its top bar or grabber and dismissed, as on iPhone.
+ * A short pull springs back; a long or quick one closes the sheet.
+ */
+function useDragToDismiss(contentRef: React.RefObject<HTMLDivElement | null>, close: () => void) {
+  const closeRef = useRef(close);
+  closeRef.current = close;
+
+  useEffect(() => {
+    const content = contentRef.current;
+    if (!content) return;
+    const phone = window.matchMedia("(max-width: 699px)");
+    let start: { y: number; pointer: number } | null = null;
+    let dragging = false;
+    let offset = 0;
+    let velocity = 0;
+    let last = { y: 0, time: 0 };
+    let closed = false;
+
+    const reset = () => {
+      start = null;
+      dragging = false;
+      content.classList.remove("is-dragging");
+    };
+
+    const onDown = (event: PointerEvent) => {
+      if (!phone.matches || event.button !== 0 || closed) return;
+      const target = event.target as Element;
+      if (!target.closest(".sheet-grabber, .sheet-bar") || target.closest("input, textarea, select")) return;
+      start = { y: event.clientY, pointer: event.pointerId };
+      last = { y: event.clientY, time: event.timeStamp };
+      velocity = 0;
+      offset = 0;
+    };
+
+    const onMove = (event: PointerEvent) => {
+      if (!start || event.pointerId !== start.pointer) return;
+      const distance = event.clientY - start.y;
+      if (!dragging) {
+        // A tap on a bar button stays a tap; only a clear downward pull starts a drag.
+        if (Math.abs(distance) < 8) return;
+        if (distance < 0) {
+          start = null;
+          return;
+        }
+        dragging = true;
+        content.classList.add("is-dragging");
+        content.setPointerCapture(event.pointerId);
+      }
+      // Pulling up meets resistance, like the end of a scroll view.
+      offset = distance > 0 ? distance : distance / 6;
+      content.style.transform = `translateY(${offset}px)`;
+      const elapsed = event.timeStamp - last.time;
+      if (elapsed > 0) velocity = (event.clientY - last.y) / elapsed;
+      last = { y: event.clientY, time: event.timeStamp };
+    };
+
+    const onUp = (event: PointerEvent) => {
+      if (!start || event.pointerId !== start.pointer) return;
+      const wasDragging = dragging;
+      reset();
+      if (!wasDragging) return;
+      // The click that ends a drag shouldn't also press the button it started on.
+      const swallow = (click: Event) => {
+        click.stopPropagation();
+        click.preventDefault();
+      };
+      content.addEventListener("click", swallow, { capture: true, once: true });
+      setTimeout(() => content.removeEventListener("click", swallow, { capture: true }), 0);
+
+      const height = content.getBoundingClientRect().height;
+      if (offset > Math.min(150, height * 0.3) || (velocity > 0.5 && offset > 24)) {
+        closed = true;
+        content.classList.add("is-dismissing");
+        content.style.transform = `translateY(${height + 40}px)`;
+        let finished = false;
+        const finish = () => {
+          if (finished) return;
+          finished = true;
+          closeRef.current();
+        };
+        content.addEventListener("transitionend", (end) => {
+          if (end.target === content) finish();
+        });
+        // In case the slide is skipped (reduced motion) and never reports its end.
+        setTimeout(finish, 320);
+      } else {
+        content.style.transform = "";
+      }
+    };
+
+    const onCancel = (event: PointerEvent) => {
+      if (!start || event.pointerId !== start.pointer) return;
+      reset();
+      content.style.transform = "";
+    };
+
+    content.addEventListener("pointerdown", onDown);
+    content.addEventListener("pointermove", onMove);
+    content.addEventListener("pointerup", onUp);
+    content.addEventListener("pointercancel", onCancel);
+    return () => {
+      content.removeEventListener("pointerdown", onDown);
+      content.removeEventListener("pointermove", onMove);
+      content.removeEventListener("pointerup", onUp);
+      content.removeEventListener("pointercancel", onCancel);
+    };
+  }, [contentRef]);
+}
+
+/**
  * A modal sheet: rises from the bottom on small screens, a centred panel on large ones.
  * Uses the native dialog element, so focus stays inside and Escape closes it.
  */
@@ -142,9 +287,11 @@ export function Sheet({
   size?: "regular" | "tall" | "short" | "full";
 }) {
   const ref = useRef<HTMLDialogElement>(null);
+  const contentRef = useRef<HTMLDivElement>(null);
   const depth = useContext(SheetDepth);
   const closeRef = useRef(onClose);
   closeRef.current = onClose;
+  useDragToDismiss(contentRef, onClose);
 
   useLayoutEffect(() => {
     const dialog = ref.current;
@@ -155,20 +302,10 @@ export function Sheet({
         dialog.setAttribute("open", "");
       }
     }
-    document.documentElement.classList.add("has-sheet");
+    syncOpenSheets();
     return () => {
-      if (!document.querySelector("dialog.sheet[open]:not(:scope)")) {
-        document.documentElement.classList.remove("has-sheet");
-      }
-    };
-  }, []);
-
-  useEffect(() => {
-    return () => {
-      // Another sheet may still be open below this one.
-      requestAnimationFrame(() => {
-        if (!document.querySelector("dialog.sheet[open]")) document.documentElement.classList.remove("has-sheet");
-      });
+      // Checked once this sheet has left the page; another may still be open below it.
+      requestAnimationFrame(syncOpenSheets);
     };
   }, []);
 
@@ -186,7 +323,7 @@ export function Sheet({
           if (event.target === ref.current) closeRef.current();
         }}
       >
-        <div className="sheet-content">
+        <div className="sheet-content" ref={contentRef}>
           <div className="sheet-grabber" aria-hidden="true" />
           {children}
         </div>
@@ -615,8 +752,10 @@ export function PopoverMenu({
     let left = at.alignRight ? at.x - rect.width : at.x;
     let top = at.y;
     left = Math.max(8, Math.min(left, vw - rect.width - 8));
-    if (top + rect.height > vh - 8) top = Math.max(8, at.y - rect.height);
-    setPos({ left, top, visibility: "visible" });
+    const flipped = top + rect.height > vh - 8;
+    if (flipped) top = Math.max(8, at.y - rect.height);
+    const originX = Math.max(0, Math.min(rect.width, at.x - left));
+    setPos({ left, top, visibility: "visible", transformOrigin: `${originX}px ${flipped ? "100%" : "0"}` });
     const first = el.querySelector<HTMLButtonElement>("button");
     first?.focus();
   }, [at.x, at.y, at.alignRight]);

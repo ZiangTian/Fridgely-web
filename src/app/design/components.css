@@ -6,44 +6,80 @@
 
 .tab-panel {
   min-height: 100dvh;
-  padding-bottom: calc(var(--tabbar-height) + var(--safe-bottom) + 28px);
+  padding-bottom: calc(var(--tabbar-clearance) + 14px);
+}
+
+/* Content scrolling up under the toolbar softens into the canvas instead of being cut
+   off, like the scroll edge effect on iOS. */
+.scroll-edge {
+  position: fixed;
+  inset: 0 0 auto 0;
+  height: calc(var(--safe-top) + 56px);
+  z-index: 9;
+  pointer-events: none;
+  background: linear-gradient(to bottom, var(--canvas) 0%, color-mix(in srgb, var(--canvas) 82%, transparent) 50%, transparent 100%);
+  backdrop-filter: blur(6px);
+  -webkit-backdrop-filter: blur(6px);
+  -webkit-mask-image: linear-gradient(to bottom, #000 45%, transparent);
+  mask-image: linear-gradient(to bottom, #000 45%, transparent);
 }
 
 .tabbar {
   position: fixed;
   left: 50%;
-  bottom: calc(10px + var(--safe-bottom));
+  bottom: var(--tabbar-bottom);
   transform: translateX(-50%);
   z-index: 20;
   display: flex;
   gap: 2px;
+  width: min(calc(100% - 40px), 360px);
   padding: 5px;
   border-radius: 999px;
-  background: var(--glass);
-  border: 1px solid var(--glass-border);
-  box-shadow: var(--shadow);
-  backdrop-filter: blur(22px) saturate(1.6);
-  -webkit-backdrop-filter: blur(22px) saturate(1.6);
 }
 
 .tab {
+  position: relative;
+  z-index: 1;
+  flex: 1 1 0;
+  min-width: 0;
   display: flex;
   flex-direction: column;
   align-items: center;
   gap: 2px;
-  min-width: 74px;
-  padding: 7px 10px 6px;
+  padding: 7px 4px 6px;
   border-radius: 999px;
   color: var(--text);
   font-size: 11px;
   font-weight: 600;
   letter-spacing: 0.01em;
-  transition: background 0.2s, color 0.2s;
+  transition: color 0.2s;
+}
+
+.tab .icon {
+  transition: transform 0.45s var(--spring-bouncy);
+}
+
+.tab:active .icon {
+  transform: scale(0.86);
 }
 
 .tab[aria-selected="true"] {
   color: var(--sage-ink);
-  background: color-mix(in srgb, var(--accent) 16%, transparent);
+}
+
+/* The selected tab sits in a glass pill that springs from tab to tab. */
+.tab-indicator {
+  position: absolute;
+  top: 5px;
+  bottom: 5px;
+  left: 5px;
+  width: calc((100% - 10px - (var(--tab-count) - 1) * 2px) / var(--tab-count));
+  border-radius: 999px;
+  background: var(--glass-pill);
+  box-shadow: inset 0 1px 0 color-mix(in srgb, var(--glass-rim) 70%, transparent), 0 1px 4px rgba(20, 20, 10, 0.06);
+  transform: translateX(calc(var(--tab-index) * (100% + 2px)));
+  transition: transform 0.66s var(--spring-bouncy);
+  pointer-events: none;
 }
 
 .brand {
@@ -62,6 +98,7 @@
     left: auto;
     bottom: auto;
     transform: none;
+    width: auto;
     height: 100dvh;
     flex-direction: column;
     gap: 4px;
@@ -72,6 +109,16 @@
     box-shadow: none;
     background: color-mix(in srgb, var(--canvas) 80%, var(--surface));
     backdrop-filter: none;
+    -webkit-backdrop-filter: none;
+  }
+
+  .tabbar::after,
+  .tab-indicator {
+    display: none;
+  }
+
+  .scroll-edge {
+    left: 232px;
   }
 
   .brand {
@@ -92,6 +139,7 @@
   }
 
   .tab {
+    flex: none;
     flex-direction: row;
     gap: 12px;
     min-width: 0;
@@ -103,6 +151,7 @@
 
   .tab[aria-selected="true"] {
     font-weight: 600;
+    background: color-mix(in srgb, var(--accent) 16%, transparent);
   }
 
   .tab-panel {
@@ -127,8 +176,38 @@
   justify-content: space-between;
   align-items: center;
   min-height: 48px;
+  padding: 0 4px;
   position: sticky;
-  top: 0;
+  top: var(--safe-top);
+  z-index: 10;
+}
+
+/* Once the large title scrolls away, a small one takes its place in the toolbar. */
+.toolbar-title {
+  flex: 1;
+  min-width: 0;
+  padding: 0 10px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  text-align: center;
+  font-size: 17px;
+  font-weight: 600;
+  opacity: 0;
+  transform: translateY(6px);
+  transition: opacity 0.2s, transform 0.35s var(--spring);
+  pointer-events: none;
+}
+
+/* With nothing on the left, the title takes the leading edge rather than crowd the buttons. */
+.toolbar-side:empty + .toolbar-title {
+  text-align: left;
+  padding-left: 12px;
+}
+
+.toolbar.is-collapsed .toolbar-title {
+  opacity: 1;
+  transform: none;
 }
 
 .toolbar-side {
@@ -137,6 +216,7 @@
 }
 
 .toolbar-button {
+  position: relative;
   width: 44px;
   height: 44px;
   border-radius: 50%;
@@ -144,16 +224,49 @@
   align-items: center;
   justify-content: center;
   color: var(--text);
-  background: var(--glass);
-  border: 1px solid var(--glass-border);
-  box-shadow: 0 2px 10px rgba(40, 36, 20, 0.08);
-  backdrop-filter: blur(18px) saturate(1.5);
-  -webkit-backdrop-filter: blur(18px) saturate(1.5);
-  transition: transform 0.15s, background 0.2s;
+  transition: transform 0.45s var(--spring-bouncy);
 }
 
-.toolbar-button:active {
-  transform: scale(0.94);
+/* Glass swells under a finger, then springs back. */
+.toolbar-button:active:not(:disabled) {
+  transform: scale(1.12);
+}
+
+/* MARK: Liquid glass */
+
+.tabbar,
+.toolbar-button,
+.button-glass,
+.toast {
+  background: var(--glass-sheen), var(--glass);
+  border: none;
+  box-shadow: var(--glass-shadow);
+  backdrop-filter: var(--glass-blur);
+  -webkit-backdrop-filter: var(--glass-blur);
+}
+
+/* The rim: bright where the light lands at the top left, fading round the sides, with
+   a faint reflection at the bottom right. */
+.tabbar::after,
+.toolbar-button::after,
+.button-glass::after,
+.toast::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  padding: 1px;
+  border-radius: inherit;
+  background: linear-gradient(
+    160deg,
+    var(--glass-rim) 0%,
+    var(--glass-rim-soft) 32%,
+    var(--glass-rim-soft) 68%,
+    color-mix(in srgb, var(--glass-rim) 55%, transparent) 100%
+  );
+  -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
+  -webkit-mask-composite: xor;
+  mask: linear-gradient(#000 0 0) content-box exclude, linear-gradient(#000 0 0);
+  pointer-events: none;
 }
 
 .toolbar-button.is-active {
@@ -181,7 +294,7 @@
 
 .screen-below {
   position: sticky;
-  bottom: calc(var(--tabbar-height) + var(--safe-bottom) + 22px);
+  bottom: var(--tabbar-clearance);
   padding: 8px 4px;
   z-index: 5;
 }
@@ -564,6 +677,7 @@
 /* MARK: Buttons */
 
 .button {
+  position: relative;
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -573,11 +687,15 @@
   border-radius: 999px;
   font-size: 16px;
   font-weight: 600;
-  transition: transform 0.15s, background 0.2s, opacity 0.2s;
+  transition: transform 0.4s var(--spring-bouncy), background 0.2s, opacity 0.2s;
 }
 
 .button:active:not(:disabled) {
   transform: scale(0.97);
+}
+
+.button-glass:active:not(:disabled) {
+  transform: scale(1.04);
 }
 
 .button.is-large {
@@ -597,12 +715,7 @@
 }
 
 .button-glass {
-  background: var(--glass);
   color: var(--sage-ink);
-  border: 1px solid color-mix(in srgb, var(--separator) 70%, var(--glass-border));
-  box-shadow: 0 2px 10px rgba(40, 36, 20, 0.06);
-  backdrop-filter: blur(18px);
-  -webkit-backdrop-filter: blur(18px);
 }
 
 .button-plain {
@@ -740,14 +853,23 @@
   min-width: 220px;
   max-width: min(320px, calc(100vw - 16px));
   padding: 6px;
-  border: 1px solid var(--glass-border);
-  border-radius: 16px;
-  background: color-mix(in srgb, var(--surface-raised) 92%, transparent);
+  border: none;
+  border-radius: 22px;
+  background: var(--glass-sheen), color-mix(in srgb, var(--surface-raised) 80%, transparent);
   color: var(--text);
-  box-shadow: 0 16px 48px rgba(20, 20, 10, 0.24);
-  backdrop-filter: blur(24px) saturate(1.5);
-  -webkit-backdrop-filter: blur(24px) saturate(1.5);
+  box-shadow: var(--glass-shadow), inset 0 1px 0 color-mix(in srgb, var(--glass-rim) 60%, transparent), 0 18px 50px rgba(20, 20, 10, 0.22);
+  backdrop-filter: blur(28px) saturate(1.8);
+  -webkit-backdrop-filter: blur(28px) saturate(1.8);
   z-index: 100;
+  /* Grows out of the button that opened it. */
+  animation: menu-in 0.42s var(--spring);
+}
+
+@keyframes menu-in {
+  from {
+    opacity: 0;
+    transform: scale(0.6);
+  }
 }
 
 .popover-title {
@@ -764,7 +886,7 @@
   width: 100%;
   min-height: 44px;
   padding: 10px 12px;
-  border-radius: 10px;
+  border-radius: 16px;
   text-align: left;
   font-size: 16px;
 }
@@ -946,6 +1068,12 @@
   line-height: 1.45;
 }
 
+@media (pointer: coarse) {
+  .field.is-mono {
+    font-size: 16px;
+  }
+}
+
 .field-row:focus-within {
   box-shadow: inset 0 0 0 2px color-mix(in srgb, var(--accent) 45%, transparent);
   border-radius: inherit;
@@ -1075,6 +1203,7 @@ dialog.sheet::backdrop {
 }
 
 .sheet-content {
+  --sheet-safe-bottom: var(--safe-bottom);
   position: relative;
   display: flex;
   flex-direction: column;
@@ -1085,7 +1214,17 @@ dialog.sheet::backdrop {
   background: var(--canvas);
   box-shadow: 0 -8px 40px rgba(0, 0, 0, 0.18);
   overflow: hidden;
-  animation: sheet-up 0.32s cubic-bezier(0.2, 0.85, 0.25, 1);
+  animation: sheet-up 0.42s cubic-bezier(0.2, 0.85, 0.25, 1);
+  transition: transform 0.5s var(--spring);
+}
+
+/* Following a finger that drags the sheet down by its top bar. */
+.sheet-content.is-dragging {
+  transition: none;
+}
+
+.sheet-content.is-dismissing {
+  transition: transform 0.24s cubic-bezier(0.4, 0, 1, 1);
 }
 
 .sheet-short .sheet-content {
@@ -1093,7 +1232,19 @@ dialog.sheet::backdrop {
   max-height: 70dvh;
 }
 
+/* A wide, invisible handle with the small grabber drawn in its middle. */
 .sheet-grabber {
+  position: absolute;
+  top: 0;
+  left: 50%;
+  width: 120px;
+  height: 22px;
+  margin-left: -60px;
+  z-index: 2;
+}
+
+.sheet-grabber::before {
+  content: "";
   position: absolute;
   top: 6px;
   left: 50%;
@@ -1102,7 +1253,28 @@ dialog.sheet::backdrop {
   margin-left: -19px;
   border-radius: 3px;
   background: color-mix(in srgb, var(--text) 22%, transparent);
-  z-index: 2;
+}
+
+@media (max-width: 699px) {
+  /* Short sheets float above the bottom edge in glass, with every corner rounded. */
+  dialog.sheet-short {
+    inset: auto 8px max(8px, calc(var(--safe-bottom) - 26px)) 8px;
+    width: auto;
+  }
+
+  .sheet-short .sheet-content {
+    --sheet-safe-bottom: 0px;
+    border-radius: 32px;
+    background: var(--glass-sheen), var(--sheet-glass);
+    box-shadow: var(--glass-shadow), inset 0 1px 0 color-mix(in srgb, var(--glass-rim) 50%, transparent), 0 12px 40px rgba(0, 0, 0, 0.2);
+    backdrop-filter: blur(30px) saturate(1.7);
+    -webkit-backdrop-filter: blur(30px) saturate(1.7);
+  }
+
+  .sheet-grabber,
+  .sheet-bar {
+    touch-action: none;
+  }
 }
 
 @media (min-width: 700px) {
@@ -1171,13 +1343,17 @@ dialog.sheet::backdrop {
   flex: 1;
   overflow-y: auto;
   overscroll-behavior: contain;
-  padding: 12px 16px calc(24px + var(--safe-bottom));
+  padding: 12px 16px calc(24px + var(--sheet-safe-bottom));
 }
 
 .sheet-footer {
   flex: none;
-  padding: 10px 20px calc(12px + var(--safe-bottom));
+  padding: 10px 20px calc(12px + var(--sheet-safe-bottom));
   background: linear-gradient(to bottom, transparent, var(--canvas) 30%);
+}
+
+.sheet-short .sheet-footer {
+  background: none;
 }
 
 @keyframes sheet-up {
@@ -1203,7 +1379,7 @@ dialog.sheet::backdrop {
 
 .toast-layer {
   position: fixed;
-  inset: auto 0 calc(var(--tabbar-height) + var(--safe-bottom) + 26px) 0;
+  inset: auto 0 var(--tabbar-clearance) 0;
   margin: 0 auto;
   padding: 0 20px;
   width: 100%;
@@ -1216,19 +1392,17 @@ dialog.sheet::backdrop {
 }
 
 .toast {
+  position: relative;
   display: flex;
   align-items: center;
   gap: 12px;
   min-height: 52px;
   padding: 6px 8px 6px 16px;
   border-radius: 999px;
-  background: color-mix(in srgb, var(--surface-raised) 88%, transparent);
-  border: 1px solid var(--glass-border);
-  box-shadow: 0 10px 30px rgba(20, 20, 10, 0.2);
-  backdrop-filter: blur(24px) saturate(1.5);
-  -webkit-backdrop-filter: blur(24px) saturate(1.5);
+  /* A touch more solid than other glass, so the message reads over anything. */
+  background: var(--glass-sheen), color-mix(in srgb, var(--surface-raised) 82%, transparent);
   pointer-events: auto;
-  animation: toast-in 0.3s cubic-bezier(0.2, 0.85, 0.25, 1);
+  animation: toast-in 0.55s var(--spring-bouncy);
 }
 
 .toast-icon {
@@ -1260,7 +1434,7 @@ dialog.sheet::backdrop {
 
 @keyframes toast-in {
   from {
-    transform: translateY(20px);
+    transform: translateY(24px) scale(0.92);
     opacity: 0;
   }
 }

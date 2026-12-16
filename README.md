@@ -18,7 +18,13 @@ This is the web version of the Fridgely iOS app: the same rules, data and screen
 
 Suggestions come from simple, visible rules over bundled data — no generative AI, no tracking, no account. Your kitchen is saved in this browser's local storage and never leaves the device. Shelf-life figures are conservative estimates, and the app says so.
 
-The design follows the iOS app: grouped lists on a warm cream canvas, sage green accents, apricot, clay and berry for soon, today and past date, emoji food and dish icons, and dark mode and increased-contrast variants. Phones get a floating tab bar; wide screens get a sidebar.
+The design follows the iOS app: grouped lists on a warm cream canvas, sage green accents, apricot, clay and berry for soon, today and past date, emoji food and dish icons, and dark mode and increased-contrast variants. Phones get a floating glass tab bar whose selection springs from tab to tab, glass toolbar buttons that stay put while the page scrolls under a soft edge, a small title that replaces the large one, and sheets you can pull down to close. Wide screens get a sidebar.
+
+## On your iPhone
+
+Open the site in Safari, tap **Share**, then **Add to Home Screen** (keep **Open as Web App** on). Fridgely then opens full screen from its own icon, with the status bar in the app's colours, a launch screen that matches the canvas in light and dark mode, and no browser bars. It keeps working offline. On Android, Chrome offers **Install app** from its menu.
+
+The Home Screen app keeps its own copy of your kitchen, separate from Safari's.
 
 ## Differences from the iOS app
 
@@ -33,7 +39,8 @@ The design follows the iOS app: grouped lists on a warm cream canvas, sage green
 | `src/core/resources/` | Human-editable data: shelf life (with each food's emoji), starter recipes, dish icons, synonyms, staples and quick picks, the icon library, the fridge guide and the text-cleaning lexicon. |
 | `src/app/` | The React app: records and storage (`model/`), design system and wording (`design/`), and one folder per screen (`features/`). |
 | `e2e/` | End-to-end tests of the everyday flows. |
-| `public/` | Icons, the web app manifest and the offline service worker. |
+| `public/` | Icons, launch images, the web app manifest and the offline service worker. |
+| `scripts/` | `launch-images.mjs` writes the iPhone launch images and prints their tags for `index.html`. |
 
 ## Building and testing
 
@@ -51,6 +58,10 @@ npm run test:e2e     # end-to-end tests (Playwright; run `npx playwright install
 To try the app quickly, tap **Explore with sample food** on the first screen.
 
 `dist/` is a static site: serve it from any web host. The service worker that makes it work offline is registered only in production builds.
+
+### Deploying to Vercel
+
+Import the repository in Vercel; `vercel.json` sets the build (`npm run build`, output `dist/`) and the headers: built files are cached for a year (their names change with every build), while the service worker and page are always checked for updates, so a new deployment reaches an installed app on its next launch.
 
 ### Editing the bundled data
 

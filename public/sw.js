@@ -1,7 +1,9 @@
 // Keeps Fridgely working offline: the app shell is cached on first visit and served
 // from the cache when the network is unavailable. Only same-origin GET requests are
 // handled; nothing else passes through here.
-const CACHE = "fridgely-v1";
+const CACHE = "fridgely-v2";
+// How long a launch waits for the network before showing the saved copy.
+const NETWORK_WAIT = 3000;
 
 self.addEventListener("install", (event) => {
   event.waitUntil(
@@ -25,16 +27,21 @@ self.addEventListener("fetch", (event) => {
   if (url.origin !== self.location.origin) return;
 
   if (request.mode === "navigate") {
-    // Pages: fresh when online, cached when not.
+    // Pages: fresh when online, cached when not. On a slow connection the saved copy is
+    // shown after a few seconds, and the fresh one is kept for the next launch.
+    const network = fetch(request).then((response) => {
+      if (response.ok) {
+        const copy = response.clone();
+        event.waitUntil(caches.open(CACHE).then((cache) => cache.put("./index.html", copy)));
+      }
+      return response;
+    });
+    const saved = () => caches.match("./index.html");
+    const slow = new Promise((resolve) => setTimeout(resolve, NETWORK_WAIT)).then(saved);
     event.respondWith(
-      fetch(request)
-        .then((response) => {
-          const copy = response.clone();
-          caches.open(CACHE).then((cache) => cache.put("./index.html", copy));
-          return response;
-        })
-        .catch(() => caches.match("./index.html")),
+      Promise.race([network.catch(saved), slow.then((cached) => cached || network)]),
     );
+    event.waitUntil(network.catch(() => undefined));
     return;
   }
 

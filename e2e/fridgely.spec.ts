@@ -260,3 +260,35 @@ test("the kitchen is saved in the browser and survives a reload", async ({ page 
   await page.getByRole("tab", { name: "Fridge" }).click();
   await expect(page.getByRole("button", { name: /^Kale/ })).toBeVisible();
 });
+
+/** Drags from a point straight down with the mouse, like pulling a sheet. */
+async function pullDown(page: Page, target: Locator, distance: number) {
+  const box = await target.boundingBox();
+  if (!box) throw new Error("not visible");
+  const x = box.x + box.width / 2;
+  const y = box.y + box.height / 2;
+  await page.mouse.move(x, y);
+  await page.mouse.down();
+  for (let step = 1; step <= 10; step++) await page.mouse.move(x, y + (distance * step) / 10);
+  await page.mouse.up();
+}
+
+test("a sheet pulled down by its top bar closes, and a short pull springs back", async ({ page }) => {
+  await launch(page);
+  await page.getByRole("button", { name: "Add food" }).first().click();
+  const bar = topSheet(page).locator(".sheet-bar");
+  await pullDown(page, bar, 40);
+  await expect(topSheet(page).getByRole("textbox", { name: "Add food" })).toBeVisible();
+  await pullDown(page, bar, 320);
+  await expect(page.locator("dialog[open]")).toHaveCount(0);
+});
+
+test("the large title moves into the toolbar once it scrolls away", async ({ page }) => {
+  await launch(page, { tab: "fridge" });
+  const toolbar = page.locator(".toolbar");
+  await expect(toolbar).not.toHaveClass(/is-collapsed/);
+  await page.mouse.wheel(0, 600);
+  await expect(toolbar).toHaveClass(/is-collapsed/);
+  await page.mouse.wheel(0, -2000);
+  await expect(toolbar).not.toHaveClass(/is-collapsed/);
+});
