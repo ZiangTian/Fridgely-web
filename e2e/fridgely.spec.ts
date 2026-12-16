@@ -283,6 +283,97 @@ test("a sheet pulled down by its top bar closes, and a short pull springs back",
   await expect(page.locator("dialog[open]")).toHaveCount(0);
 });
 
+/** Waits for the sheet on top to finish rising. */
+async function settled(page: Page) {
+  await topSheet(page)
+    .locator(".sheet-content")
+    .evaluate((content) => Promise.all(content.getAnimations().map((animation) => animation.finished)));
+}
+
+test("a sheet pulled down from the top of its content closes, but not while the content is scrolled", async ({ page }) => {
+  await launch(page, { tab: "fridge" });
+  await page.getByRole("button", { name: /^Mushroom/ }).click();
+  const body = topSheet(page).locator(".sheet-body");
+  const note = topSheet(page).getByText(/Estimated from typical shelf life/);
+  await body.evaluate((element) => element.scrollTo(0, 120));
+  await pullDown(page, note, 320);
+  await expect(page.locator("dialog[open]")).toHaveCount(1);
+  await body.evaluate((element) => element.scrollTo(0, 0));
+  await pullDown(page, note, 320);
+  await expect(page.locator("dialog[open]")).toHaveCount(0);
+});
+
+test.describe("with a finger", () => {
+  test.use({ hasTouch: true, isMobile: true });
+
+  /** Pulls straight down with one finger, as a touch screen reports it. */
+  async function touchPull(page: Page, target: Locator, distance: number) {
+    const box = await target.boundingBox();
+    if (!box) throw new Error("not visible");
+    const x = box.x + box.width / 2;
+    const y = box.y + box.height / 2;
+    const cdp = await page.context().newCDPSession(page);
+    await cdp.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [{ x, y }] });
+    for (let step = 1; step <= 10; step++) await cdp.send("Input.dispatchTouchEvent", { type: "touchMove", touchPoints: [{ x, y: y + (distance * step) / 10 }] });
+    await cdp.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
+  }
+
+  test("scrolled content scrolls back first; at the top, the same pull closes the sheet", async ({ page }) => {
+    await launch(page, { tab: "fridge" });
+    await page.getByRole("button", { name: /^Mushroom/ }).tap();
+    await settled(page);
+    const body = topSheet(page).locator(".sheet-body");
+    await body.evaluate((element) => element.scrollTo(0, 200));
+    await touchPull(page, body, 120);
+    await expect.poll(() => body.evaluate((element) => element.scrollTop)).toBeLessThan(200);
+    await expect(page.locator("dialog[open]")).toHaveCount(1);
+    await body.evaluate((element) => element.scrollTo(0, 0));
+    await touchPull(page, body, 380);
+    await expect(page.locator("dialog[open]")).toHaveCount(0);
+  });
+});
+
+test("the page steps back behind a sheet and comes back where it was", async ({ page }) => {
+  await launch(page, { tab: "fridge" });
+  await page.evaluate(() => window.scrollTo(0, 200));
+  const scrolled = await page.evaluate(() => window.scrollY);
+  await page.getByRole("button", { name: /^Mushroom/ }).click();
+  await expect(page.locator("html")).toHaveClass(/sheet-page-back/);
+  await expect.poll(() => page.locator(".app").evaluate((app) => getComputedStyle(app).scale)).toBe("0.93");
+  await page.keyboard.press("Escape");
+  await expect(page.locator("html")).not.toHaveClass(/sheet-page-back/);
+  expect(await page.evaluate(() => window.scrollY)).toBe(scrolled);
+  await expect(page.getByRole("button", { name: /^Mushroom/ })).toBeFocused();
+});
+
+test("Escape in a confirmation closes only the confirmation, which starts on Cancel", async ({ page }) => {
+  await launch(page);
+  await page.getByRole("button", { name: "Settings" }).click();
+  await page.getByRole("button", { name: "Remove all food" }).click();
+  await expect(topSheet(page).getByRole("button", { name: "Cancel" })).toBeFocused();
+  await page.keyboard.press("Escape");
+  await expect(page.locator("dialog[open]")).toHaveCount(1);
+  await expect(topSheet(page).getByRole("heading", { name: "Settings" })).toBeVisible();
+});
+
+test("an open sheet keeps clear of the on-screen keyboard", async ({ page }) => {
+  await launch(page, { tab: "fridge" });
+  await page.getByRole("button", { name: /^Mushroom/ }).click();
+  const notes = topSheet(page).getByPlaceholder("Anything to remember");
+  await notes.focus();
+  // The keyboard takes the bottom 340 points: the visual viewport shrinks, the page doesn't.
+  await page.evaluate(() => {
+    const viewport = window.visualViewport!;
+    Object.defineProperty(viewport, "height", { configurable: true, get: () => window.innerHeight - 340 });
+    viewport.dispatchEvent(new Event("resize"));
+  });
+  const visible = await page.evaluate(() => window.innerHeight - 340);
+  await expect(page.locator("html")).toHaveClass(/has-keyboard/);
+  await expect.poll(async () => (await topSheet(page).locator(".sheet-content").boundingBox())!.y + (await topSheet(page).locator(".sheet-content").boundingBox())!.height).toBeLessThanOrEqual(visible + 1);
+  const field = (await notes.boundingBox())!;
+  expect(field.y + field.height).toBeLessThanOrEqual(visible);
+});
+
 test("the large title moves into the toolbar once it scrolls away", async ({ page }) => {
   await launch(page, { tab: "fridge" });
   const toolbar = page.locator(".toolbar");

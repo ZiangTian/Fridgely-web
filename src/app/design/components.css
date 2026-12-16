@@ -1580,27 +1580,94 @@
 
 /* MARK: Sheets */
 
+:root {
+  /* Room above a page-style sheet on a phone, under the status bar. */
+  --sheet-top: calc(var(--safe-top) + 10px);
+  /* Room under a floating sheet, clear of the home indicator. */
+  --sheet-float-gap: max(8px, calc(var(--safe-bottom) - 26px));
+  /* A page-style sheet pushes what's behind it back, as on iPhone: a little smaller, its
+     top just under the status bar with rounded corners. The backdrop is black in dark
+     mode as on iOS, and the canvas in light mode, so it matches the status bar, whose
+     text colour follows the system appearance. */
+  --page-scale: 0.93;
+  --page-lift: var(--safe-top);
+  --page-radius: 16px;
+  --page-backdrop: var(--canvas);
+  --page-dim: rgba(0, 0, 0, 0.16);
+  /* A critically damped spring: quick off the mark, settling without overshoot, so a
+     sheet never lifts off the bottom edge. */
+  --sheet-spring: linear(0, 0.051, 0.162, 0.292, 0.42, 0.535, 0.633, 0.714, 0.78, 0.832, 0.873, 0.904, 0.928, 0.946, 0.96, 0.97, 0.978, 0.984, 0.988, 0.991, 0.994, 0.995, 0.997, 0.998, 1);
+  --sheet-glass-solid: color-mix(in srgb, var(--surface-raised) 86%, transparent);
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --page-backdrop: #000;
+  }
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --page-dim: rgba(0, 0, 0, 0.42);
+  }
+}
+
+@media (prefers-contrast: more), (prefers-reduced-transparency: reduce) {
+  :root {
+    --sheet-glass-solid: var(--surface-raised);
+  }
+}
+
 html.has-sheet {
   overflow: hidden;
 }
 
-dialog.sheet {
-  border: none;
-  padding: 0;
-  margin: 0;
+/* While the keyboard is up, sheets keep to the part of the screen it leaves free. */
+html.has-keyboard {
+  --sheet-float-gap: 8px;
+}
+
+/* The dialog covers the screen (or the part of it above the keyboard); the scrim and the
+   sheet itself are inside it. A sheet that's leaving is a copy with the same classes. */
+.sheet {
+  position: fixed;
+  inset: 0;
+  top: var(--viewport-top, 0px);
+  bottom: auto;
+  width: 100%;
+  height: var(--viewport-height, 100%);
   max-width: none;
   max-height: none;
-  width: 100%;
-  height: auto;
-  inset: auto 0 0 0;
+  margin: 0;
+  padding: 0;
+  border: none;
   background: transparent;
   color: var(--text);
   overflow: visible;
+  flex-direction: column;
+  justify-content: flex-end;
 }
 
-dialog.sheet::backdrop {
+dialog.sheet[open],
+.sheet-ghost {
+  display: flex;
+}
+
+.sheet::backdrop {
+  background: transparent;
+}
+
+.sheet-ghost {
+  z-index: 1000;
+  pointer-events: none;
+}
+
+.sheet-scrim {
+  position: fixed;
+  inset: 0;
   background: var(--scrim);
-  animation: fade-in 0.25s ease;
+  animation: fade-in 0.3s ease;
+  transition: opacity 0.5s var(--sheet-spring);
 }
 
 .sheet-content {
@@ -1609,28 +1676,42 @@ dialog.sheet::backdrop {
   display: flex;
   flex-direction: column;
   width: 100%;
-  max-height: calc(100dvh - var(--safe-top) - 12px);
-  height: calc(100dvh - var(--safe-top) - 12px);
+  height: calc(100% - var(--sheet-top));
   border-radius: var(--radius-sheet) var(--radius-sheet) 0 0;
   background: var(--canvas);
   box-shadow: 0 -8px 40px rgba(0, 0, 0, 0.18);
   overflow: hidden;
-  animation: sheet-up 0.42s cubic-bezier(0.2, 0.85, 0.25, 1);
-  transition: transform 0.5s var(--spring);
+  /* Dragged by the finger, or pushed back behind a newer sheet. */
+  transform-origin: 50% 0;
+  translate: 0 calc(var(--sheet-drag, 0px) + var(--sheet-behind, 0) * (var(--page-lift) - var(--sheet-top)));
+  scale: calc(1 - var(--sheet-behind, 0) * (1 - var(--page-scale)));
+  animation: sheet-up 0.5s var(--sheet-spring);
+  transition:
+    translate 0.5s var(--sheet-spring),
+    scale 0.5s var(--sheet-spring),
+    height 0.25s ease-out;
 }
 
-/* Following a finger that drags the sheet down by its top bar. */
+html.has-keyboard .sheet-content {
+  --sheet-safe-bottom: 0px;
+}
+
+/* Following a finger. */
 .sheet-content.is-dragging {
-  transition: none;
+  -webkit-user-select: none;
+  user-select: none;
 }
 
-.sheet-content.is-dismissing {
-  transition: transform 0.24s cubic-bezier(0.4, 0, 1, 1);
+.sheet-content.is-dragging,
+html.sheet-tracking .sheet-content,
+html.sheet-tracking .sheet-scrim,
+html.sheet-tracking .app {
+  transition: none;
 }
 
 .sheet-short .sheet-content {
   height: auto;
-  max-height: 70dvh;
+  max-height: min(70dvh, calc(100% - var(--sheet-top)));
 }
 
 /* A wide, invisible handle with the small grabber drawn in its middle. */
@@ -1656,15 +1737,37 @@ dialog.sheet::backdrop {
   background: color-mix(in srgb, var(--text) 22%, transparent);
 }
 
+/* An action sheet is two floating groups rather than one surface. */
+.sheet-action .sheet-content {
+  height: auto;
+  max-height: calc(100% - var(--sheet-top));
+  background: none;
+  box-shadow: none;
+  border-radius: 0;
+  overflow: visible;
+}
+
 @media (max-width: 699px) {
-  /* Short sheets float above the bottom edge in glass, with every corner rounded. */
-  dialog.sheet-short {
-    inset: auto 8px max(8px, calc(var(--safe-bottom) - 26px)) 8px;
-    width: auto;
+  /* Page-style sheets dim the page lightly; it's already set back on the dark backdrop. */
+  .sheet-regular .sheet-scrim,
+  .sheet-tall .sheet-scrim,
+  .sheet-full .sheet-scrim {
+    background: var(--page-dim);
+  }
+
+  /* Short sheets and action sheets float above the bottom edge, every corner rounded. */
+  .sheet-short,
+  .sheet-action {
+    padding: 0 8px var(--sheet-float-gap);
+  }
+
+  .sheet-short .sheet-content,
+  .sheet-action .sheet-content {
+    --sheet-safe-bottom: 0px;
+    animation: sheet-float-up 0.55s var(--spring);
   }
 
   .sheet-short .sheet-content {
-    --sheet-safe-bottom: 0px;
     border-radius: 32px;
     background: var(--glass-sheen), var(--sheet-glass);
     box-shadow: var(--glass-shadow), inset 0 1px 0 color-mix(in srgb, var(--glass-rim) 50%, transparent), 0 12px 40px rgba(0, 0, 0, 0.2);
@@ -1678,17 +1781,43 @@ dialog.sheet::backdrop {
   }
 }
 
+/* The page behind a page-style sheet: pinned in place, then shrunk back with its tab bar
+   and toolbar as one piece. */
+html.sheet-page-back,
+html.sheet-page-back body {
+  background: var(--page-backdrop);
+}
+
+html.sheet-page-back .app {
+  position: fixed;
+  inset: 0;
+  overflow: hidden;
+  background: var(--canvas);
+  transform-origin: 50% 0;
+  translate: 0 calc(var(--page-recede, 0) * var(--page-lift));
+  scale: calc(1 - var(--page-recede, 0) * (1 - var(--page-scale)));
+  border-radius: calc(var(--page-recede, 0) * var(--page-radius));
+  transition:
+    translate 0.5s var(--sheet-spring),
+    scale 0.5s var(--sheet-spring),
+    border-radius 0.5s var(--sheet-spring);
+}
+
+html.sheet-page-back .tab-panel {
+  margin-top: calc(-1 * var(--page-scroll, 0px));
+}
+
 @media (min-width: 700px) {
-  dialog.sheet {
-    inset: 0;
-    margin: auto;
-    width: min(560px, calc(100vw - 48px));
-    height: fit-content;
+  .sheet {
+    justify-content: center;
+    align-items: center;
+    padding: 32px 24px;
   }
 
   .sheet-content {
-    height: min(760px, calc(100dvh - 64px));
-    max-height: calc(100dvh - 64px);
+    width: min(560px, 100%);
+    height: min(760px, 100%);
+    max-height: 100%;
     border-radius: var(--radius-sheet);
     box-shadow: 0 24px 80px rgba(0, 0, 0, 0.28);
     animation: sheet-pop 0.26s cubic-bezier(0.2, 0.85, 0.25, 1);
@@ -1696,11 +1825,16 @@ dialog.sheet::backdrop {
 
   .sheet-short .sheet-content {
     height: auto;
-    max-height: min(560px, calc(100dvh - 64px));
+    max-height: min(560px, 100%);
   }
 
   .sheet-full .sheet-content {
-    height: calc(100dvh - 64px);
+    height: 100%;
+  }
+
+  .sheet-action .sheet-content {
+    width: min(380px, 100%);
+    height: auto;
   }
 
   .sheet-grabber {
@@ -1745,6 +1879,8 @@ dialog.sheet::backdrop {
   overflow-y: auto;
   overscroll-behavior: contain;
   padding: 12px 16px calc(24px + var(--sheet-safe-bottom));
+  /* A field scrolled into view (above the keyboard, say) keeps a little room around it. */
+  scroll-padding: 12px 0 20px;
 }
 
 .sheet-footer {
@@ -1757,9 +1893,23 @@ dialog.sheet::backdrop {
   background: none;
 }
 
+/* A sheet that's leaving only plays its exit; nothing inside starts over. */
+.sheet-ghost *,
+.sheet-ghost *::before,
+.sheet-ghost *::after {
+  animation: none !important;
+  transition: none !important;
+}
+
 @keyframes sheet-up {
   from {
-    transform: translateY(100%);
+    translate: 0 100%;
+  }
+}
+
+@keyframes sheet-float-up {
+  from {
+    translate: 0 calc(100% + 40px);
   }
 }
 

@@ -201,133 +201,505 @@ export function BackButton({ onClick, label }: { onClick?: () => void; label?: s
 
 const SheetDepth = createContext(0);
 
+type SheetSize = "regular" | "tall" | "short" | "full" | "action";
+
+/** A sheet on screen, bottom to top in the order they opened. */
+interface OpenSheet {
+  dialog: HTMLDialogElement;
+  scrim: HTMLDivElement;
+  content: HTMLDivElement;
+  size: SheetSize;
+  /** What had focus before the sheet opened; it gets focus back when the sheet goes. */
+  opener: Element | null;
+  order: number;
+}
+
+const openSheets: OpenSheet[] = [];
+let sheetOrder = 0;
+/** How fast a sheet was flicked away, in px per ms, so its exit keeps the pace. */
+const flickVelocity = new WeakMap<HTMLElement, number>();
+
+const isPhone = () => window.matchMedia("(max-width: 699px)").matches;
+const reducesMotion = () => window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+
+/** Sheets that cover most of a phone screen push what's behind them back. Floating ones don't. */
+const pushesBack = (sheet: OpenSheet, phone: boolean) => phone && sheet.size !== "short" && sheet.size !== "action";
+
+/** The page behind page-style sheets, held still while it's pushed back. */
+const page = { held: false, scroll: 0, releaseTimer: 0 };
+
 /**
- * Marks the page while any sheet is open, and dims the status bar's colour with the
- * sheet's scrim so the top of the screen darkens as one piece.
+ * Holds the page where it is so it can shrink back as one piece: the frame is pinned to
+ * the screen (which keeps the tab bar and the scroll edge attached to it) and the
+ * content is offset by the scroll position, so nothing moves until it starts to recede.
  */
-function syncOpenSheets() {
-  const open = document.querySelector("dialog.sheet[open]") !== null;
-  document.documentElement.classList.toggle("has-sheet", open);
+function holdPage() {
+  window.clearTimeout(page.releaseTimer);
+  page.releaseTimer = 0;
+  if (page.held) return;
+  const root = document.documentElement;
+  page.held = true;
+  page.scroll = window.scrollY;
+  root.style.setProperty("--page-scroll", `${page.scroll}px`);
+  root.style.setProperty("--page-recede", "0");
+  root.classList.add("sheet-page-back");
+  // Settle the resting state first, so the page animates from it.
+  const frame = document.querySelector(".app");
+  if (frame) void getComputedStyle(frame).scale;
+}
+
+/** Brings the page forward, then lets it scroll again once it's back in place. */
+function releasePage() {
+  if (!page.held || page.releaseTimer) return;
+  const root = document.documentElement;
+  root.style.setProperty("--page-recede", "0");
+  page.releaseTimer = window.setTimeout(
+    () => {
+      page.releaseTimer = 0;
+      page.held = false;
+      root.classList.remove("sheet-page-back");
+      root.style.removeProperty("--page-scroll");
+      root.style.removeProperty("--page-recede");
+      window.scrollTo({ top: page.scroll, behavior: "instant" });
+      syncStatusBar();
+    },
+    reducesMotion() ? 0 : 520,
+  );
+}
+
+/**
+ * The status bar takes the colour of whatever is under it: the canvas, or the canvas
+ * under a sheet's scrim (the backdrop behind a pushed-back page is the canvas too, so
+ * the status bar text stays readable however iOS colours it).
+ */
+function syncStatusBar() {
   for (const meta of document.querySelectorAll<HTMLMetaElement>('meta[name="theme-color"]')) {
     meta.dataset.base ??= meta.content;
-    const color = open ? meta.dataset.dimmed : meta.dataset.base;
+    const color = openSheets.length > 0 ? meta.dataset.dimmed : meta.dataset.base;
     if (color && meta.content !== color) meta.content = color;
   }
 }
 
+/** A sheet being dragged, and how far in place it still is: 1 at rest, 0 gone. */
+interface SheetDrag {
+  sheet: OpenSheet;
+  progress: number;
+}
+
 /**
- * Lets a sheet be dragged down by its top bar or grabber and dismissed, as on iPhone.
- * A short pull springs back; a long or quick one closes the sheet.
+ * Lays out the stack of open sheets: marks the page while any is open, pushes the page
+ * and lower sheets back behind page-style sheets, and, while one is dragged, brings what
+ * is behind it forward and fades its scrim in step with the finger.
  */
-function useDragToDismiss(contentRef: React.RefObject<HTMLDivElement | null>, close: () => void) {
+function syncOpenSheets(drag?: SheetDrag) {
+  const root = document.documentElement;
+  const phone = isPhone();
+  const progress = drag ? Math.min(1, Math.max(0, drag.progress)) : 1;
+
+  /** How far back something is, given the page-style sheets above it. */
+  const depthUnder = (above: OpenSheet[]) => {
+    const pushing = above.filter((sheet) => pushesBack(sheet, phone));
+    if (pushing.length === 0) return 0;
+    return pushing.length === 1 && drag?.sheet === pushing[0] ? progress : 1;
+  };
+
+  openSheets.forEach((sheet, index) => {
+    const behind = depthUnder(openSheets.slice(index + 1));
+    if (behind > 0) sheet.content.style.setProperty("--sheet-behind", String(behind));
+    else sheet.content.style.removeProperty("--sheet-behind");
+    if (drag?.sheet === sheet) sheet.scrim.style.opacity = String(progress);
+    else sheet.scrim.style.removeProperty("opacity");
+  });
+
+  root.classList.toggle("has-sheet", openSheets.length > 0);
+  root.classList.toggle("sheet-tracking", drag !== undefined);
+  if (openSheets.some((sheet) => pushesBack(sheet, phone))) {
+    holdPage();
+    root.style.setProperty("--page-recede", String(depthUnder(openSheets)));
+  } else {
+    releasePage();
+  }
+  // The status bar doesn't change mid-drag.
+  if (!drag) syncStatusBar();
+}
+
+let watchingScreen = false;
+
+/**
+ * Keeps sheets in the part of the screen the keyboard leaves free. On iPhone the keyboard
+ * covers fixed content instead of resizing it, so sheets follow the visual viewport while
+ * it's up, which keeps the focused field and the footer above the keys.
+ */
+function watchScreen() {
+  if (watchingScreen) return;
+  watchingScreen = true;
+  window.matchMedia("(max-width: 699px)").addEventListener("change", () => syncOpenSheets());
+  const viewport = window.visualViewport;
+  if (!viewport) return;
+  let frame = 0;
+  let lastHeight = 0;
+  const update = () => {
+    frame = 0;
+    const root = document.documentElement;
+    const covered = root.clientHeight - viewport.height;
+    // Pinch zoom also shrinks the visual viewport; only a keyboard-sized gap counts.
+    const keyboard = viewport.scale < 1.01 && covered > 120;
+    root.classList.toggle("has-keyboard", keyboard);
+    if (!keyboard) {
+      root.style.removeProperty("--viewport-top");
+      root.style.removeProperty("--viewport-height");
+      lastHeight = 0;
+      return;
+    }
+    root.style.setProperty("--viewport-top", `${viewport.offsetTop}px`);
+    root.style.setProperty("--viewport-height", `${viewport.height}px`);
+    if (viewport.height === lastHeight) return;
+    lastHeight = viewport.height;
+    const field = document.activeElement;
+    if (field instanceof HTMLElement && field.closest(".sheet-content") && field.matches("input, textarea, select, [contenteditable='true']")) {
+      field.scrollIntoView({ block: "nearest" });
+    }
+  };
+  const schedule = () => {
+    if (!frame) frame = requestAnimationFrame(update);
+  };
+  viewport.addEventListener("resize", schedule);
+  viewport.addEventListener("scroll", schedule);
+  schedule();
+}
+
+/** What a closing sheet looked like at the moment it left, so it can slide away from there. */
+interface SheetExit {
+  sheet: OpenSheet;
+  className: string;
+  style: string;
+  translate: string;
+  scale: string;
+  scrimOpacity: string;
+  height: number;
+  scrolled: [HTMLElement, number, number][];
+  phone: boolean;
+  order: number;
+}
+
+function captureExit(sheet: OpenSheet): SheetExit {
+  const { dialog, content, scrim } = sheet;
+  const style = getComputedStyle(content);
+  const scrolled: [HTMLElement, number, number][] = [];
+  for (const element of dialog.querySelectorAll<HTMLElement>("*")) {
+    if (element.scrollTop > 0 || element.scrollLeft > 0) scrolled.push([element, element.scrollTop, element.scrollLeft]);
+  }
+  return {
+    sheet,
+    className: dialog.className,
+    style: dialog.style.cssText,
+    translate: style.translate,
+    scale: style.scale,
+    scrimOpacity: getComputedStyle(scrim).opacity,
+    height: content.getBoundingClientRect().height,
+    scrolled,
+    phone: isPhone(),
+    order: sheetOrder,
+  };
+}
+
+/**
+ * Plays a sheet's exit after it has left the page: its last frame is put back in the top
+ * layer, out of reach of focus, taps and assistive technology, and slides down (or fades
+ * on large screens) while its scrim lifts.
+ */
+function playExit(exit: SheetExit) {
+  // A sheet that opened in the same moment takes its place; it shouldn't slide over it.
+  if (reducesMotion() || sheetOrder > exit.order) return;
+  const { content, scrim } = exit.sheet;
+  const ghost = document.createElement("div");
+  ghost.className = `${exit.className} sheet-ghost`;
+  ghost.style.cssText = exit.style;
+  ghost.setAttribute("aria-hidden", "true");
+  ghost.inert = true;
+  ghost.popover = "manual";
+  ghost.append(scrim, content);
+  document.body.append(ghost);
+  try {
+    ghost.showPopover();
+  } catch {
+    // Without the top layer it still sits above the page.
+  }
+  for (const [element, top, left] of exit.scrolled) {
+    element.scrollTop = top;
+    element.scrollLeft = left;
+  }
+  // Keep a toast that just appeared (an Undo, say) above the sheet that's leaving.
+  for (const layer of document.querySelectorAll<HTMLElement>('[popover="manual"]:not(.sheet-ghost)')) {
+    if (!layer.matches(":popover-open")) continue;
+    try {
+      layer.hidePopover();
+      layer.showPopover();
+    } catch {
+      // Ignore.
+    }
+  }
+
+  let animation: Animation;
+  if (exit.phone) {
+    const offset = Number.parseFloat(exit.translate.split(" ")[1] ?? "0") || 0;
+    const distance = exit.height + 60;
+    const velocity = flickVelocity.get(content) ?? 0;
+    // A flick carries on at the finger's speed and slows to a stop off screen; a tap on
+    // Done or Escape sets off on the same spring the sheet came up on.
+    const flicked = velocity > 0.3;
+    const spring = getComputedStyle(document.documentElement).getPropertyValue("--sheet-spring").trim();
+    const easing = flicked ? "cubic-bezier(0.2, 0.75, 0.4, 1)" : spring && CSS.supports("transition-timing-function", spring) ? spring : "cubic-bezier(0.3, 0.6, 0.3, 1)";
+    const duration = flicked ? Math.min(380, Math.max(160, (3.75 * (distance - offset)) / velocity)) : 440;
+    animation = content.animate([{ translate: exit.translate, scale: exit.scale }, { translate: `0 ${distance}px`, scale: exit.scale }], {
+      duration,
+      easing,
+      fill: "forwards",
+    });
+    scrim.animate([{ opacity: exit.scrimOpacity }, { opacity: 0 }], { duration, easing: "ease-out", fill: "forwards" });
+  } else {
+    animation = content.animate([{ opacity: 1, scale: 1 }, { opacity: 0, scale: 0.97 }], { duration: 180, easing: "ease-in", fill: "forwards" });
+    scrim.animate([{ opacity: exit.scrimOpacity }, { opacity: 0 }], { duration: 200, easing: "ease-out", fill: "forwards" });
+  }
+  const finish = () => ghost.remove();
+  animation.finished.then(finish, finish);
+}
+
+/**
+ * Gives focus back to what opened the sheet, unless it has already moved on somewhere
+ * else. Focus that only fell back to the page or to a sheet below doesn't count.
+ */
+function restoreFocus(opener: Element | null) {
+  const active = document.activeElement;
+  if (active && active !== document.body && !(active instanceof HTMLDialogElement)) return;
+  if (opener instanceof HTMLElement && opener.isConnected) opener.focus({ preventScroll: true });
+}
+
+/** The element a gesture should scroll instead of moving the sheet, if any. */
+function scrollerFor(target: Element, content: HTMLElement): HTMLElement | null {
+  for (let element: Element | null = target; element && element !== content; element = element.parentElement) {
+    if (!(element instanceof HTMLElement) || element.scrollHeight <= element.clientHeight + 1) continue;
+    const overflow = getComputedStyle(element).overflowY;
+    if (overflow === "auto" || overflow === "scroll") return element;
+  }
+  return null;
+}
+
+/**
+ * Lets the sheet on top be dragged down and dismissed, as on iPhone: by its top bar or
+ * grabber, or by its content when that is scrolled to the top (otherwise the content
+ * scrolls as usual). The scrim and whatever is behind follow the finger. A short pull
+ * springs back; a long or quick one closes the sheet.
+ */
+function useDragToDismiss(contentRef: React.RefObject<HTMLDivElement | null>, close: () => void, enabled: boolean) {
   const closeRef = useRef(close);
   closeRef.current = close;
 
   useEffect(() => {
     const content = contentRef.current;
-    if (!content) return;
-    const phone = window.matchMedia("(max-width: 699px)");
-    let start: { y: number; pointer: number } | null = null;
-    let dragging = false;
+    if (!content || !enabled) return;
+
+    interface Gesture {
+      id: number;
+      x: number;
+      y: number;
+      fromBar: boolean;
+      scroller: HTMLElement | null;
+      state: "pending" | "claimed" | "dragging" | "ignored";
+      height: number;
+      samples: { y: number; time: number }[];
+    }
+    let gesture: Gesture | null = null;
     let offset = 0;
-    let velocity = 0;
-    let last = { y: 0, time: 0 };
-    let closed = false;
+    let closing = false;
+    let swallowClicksUntil = 0;
 
-    const reset = () => {
-      start = null;
-      dragging = false;
-      content.classList.remove("is-dragging");
+    const sheet = () => openSheets.find((entry) => entry.content === content);
+
+    const begin = (id: number, x: number, y: number, time: number, target: EventTarget | null, touch: boolean) => {
+      if (!isPhone() || closing || !(target instanceof Element)) return;
+      const entry = sheet();
+      // Only the sheet on top moves.
+      if (!entry || openSheets[openSheets.length - 1] !== entry) return;
+      // A finger can pull a sheet from anywhere; a mouse dragging over text selects it.
+      if (!touch && target.closest("input, textarea, select, [contenteditable='true']")) return;
+      const fromBar = target.closest(".sheet-grabber, .sheet-bar") !== null;
+      gesture = { id, x, y, fromBar, scroller: fromBar ? null : scrollerFor(target, content), state: "pending", height: 0, samples: [{ y, time }] };
     };
 
-    const onDown = (event: PointerEvent) => {
-      if (!phone.matches || event.button !== 0 || closed) return;
-      const target = event.target as Element;
-      if (!target.closest(".sheet-grabber, .sheet-bar") || target.closest("input, textarea, select")) return;
-      start = { y: event.clientY, pointer: event.pointerId };
-      last = { y: event.clientY, time: event.timeStamp };
-      velocity = 0;
-      offset = 0;
-    };
-
-    const onMove = (event: PointerEvent) => {
-      if (!start || event.pointerId !== start.pointer) return;
-      const distance = event.clientY - start.y;
-      if (!dragging) {
-        // A tap on a bar button stays a tap; only a clear downward pull starts a drag.
-        if (Math.abs(distance) < 8) return;
-        if (distance < 0) {
-          start = null;
-          return;
+    /** Follows a move; returns true when the browser shouldn't scroll for it. */
+    const move = (id: number, x: number, y: number, time: number): boolean => {
+      if (!gesture || gesture.id !== id || gesture.state === "ignored") return false;
+      const dx = x - gesture.x;
+      const dy = y - gesture.y;
+      if (gesture.state === "pending") {
+        // A few points of wobble don't decide anything yet.
+        const slop = gesture.fromBar ? 8 : 4;
+        if (Math.abs(dx) < slop && Math.abs(dy) < slop) return false;
+        const atTop = !gesture.scroller || gesture.scroller.scrollTop <= 0;
+        // Only a pull down, from a bar or from content at its top, moves the sheet.
+        if (!atTop || dy <= 0 || Math.abs(dx) > dy) {
+          gesture.state = "ignored";
+          return false;
         }
-        dragging = true;
+        gesture.state = "claimed";
+      }
+      if (gesture.state === "claimed") {
+        // Turning back up before the sheet has moved hands the gesture to the content.
+        if (dy < -4 && gesture.scroller) {
+          gesture.state = "ignored";
+          return false;
+        }
+        // A tap stays a tap; the sheet moves once the pull is clear.
+        if (Math.abs(dy) < 8) return true;
+        gesture.state = "dragging";
+        gesture.height = content.getBoundingClientRect().height;
+        for (const animation of content.getAnimations()) animation.cancel();
         content.classList.add("is-dragging");
-        content.setPointerCapture(event.pointerId);
       }
       // Pulling up meets resistance, like the end of a scroll view.
-      offset = distance > 0 ? distance : distance / 6;
-      content.style.transform = `translateY(${offset}px)`;
-      const elapsed = event.timeStamp - last.time;
-      if (elapsed > 0) velocity = (event.clientY - last.y) / elapsed;
-      last = { y: event.clientY, time: event.timeStamp };
+      offset = dy > 0 ? dy : dy / 6;
+      content.style.setProperty("--sheet-drag", `${offset}px`);
+      gesture.samples.push({ y, time });
+      if (gesture.samples.length > 8) gesture.samples.shift();
+      const entry = sheet();
+      if (entry) syncOpenSheets({ sheet: entry, progress: 1 - offset / gesture.height });
+      return true;
     };
 
-    const onUp = (event: PointerEvent) => {
-      if (!start || event.pointerId !== start.pointer) return;
-      const wasDragging = dragging;
-      reset();
-      if (!wasDragging) return;
-      // The click that ends a drag shouldn't also press the button it started on.
-      const swallow = (click: Event) => {
-        click.stopPropagation();
-        click.preventDefault();
-      };
-      content.addEventListener("click", swallow, { capture: true, once: true });
-      setTimeout(() => content.removeEventListener("click", swallow, { capture: true }), 0);
+    const springBack = () => {
+      offset = 0;
+      content.classList.remove("is-dragging");
+      content.style.removeProperty("--sheet-drag");
+      syncOpenSheets();
+    };
 
-      const height = content.getBoundingClientRect().height;
-      if (offset > Math.min(150, height * 0.3) || (velocity > 0.5 && offset > 24)) {
-        closed = true;
-        content.classList.add("is-dismissing");
-        content.style.transform = `translateY(${height + 40}px)`;
-        let finished = false;
-        const finish = () => {
-          if (finished) return;
-          finished = true;
-          closeRef.current();
-        };
-        content.addEventListener("transitionend", (end) => {
-          if (end.target === content) finish();
-        });
-        // In case the slide is skipped (reduced motion) and never reports its end.
-        setTimeout(finish, 320);
+    const end = (id: number, time: number) => {
+      if (!gesture || gesture.id !== id) return;
+      const ended = gesture;
+      gesture = null;
+      if (ended.state !== "dragging") return;
+      // The click that ends a drag shouldn't also press the button it started on.
+      swallowClicksUntil = performance.now() + 400;
+      const recent = ended.samples.filter((sample) => time - sample.time < 100);
+      const first = recent[0];
+      const last = recent[recent.length - 1];
+      const velocity = first && last && last.time > first.time ? (last.y - first.y) / (last.time - first.time) : 0;
+      if (offset > Math.min(150, ended.height * 0.3) || (velocity > 0.5 && offset > 24)) {
+        closing = true;
+        flickVelocity.set(content, Math.max(0, velocity));
+        closeRef.current();
+        // Closing is up to the owner of the sheet; if it stays, it settles back.
+        window.setTimeout(() => {
+          if (!content.isConnected) return;
+          closing = false;
+          flickVelocity.delete(content);
+          springBack();
+        }, 250);
       } else {
-        content.style.transform = "";
+        springBack();
       }
     };
 
-    const onCancel = (event: PointerEvent) => {
-      if (!start || event.pointerId !== start.pointer) return;
-      reset();
-      content.style.transform = "";
+    const cancel = (id: number) => {
+      if (!gesture || gesture.id !== id) return;
+      const wasDragging = gesture.state === "dragging";
+      gesture = null;
+      if (wasDragging) springBack();
     };
 
-    content.addEventListener("pointerdown", onDown);
-    content.addEventListener("pointermove", onMove);
-    content.addEventListener("pointerup", onUp);
-    content.addEventListener("pointercancel", onCancel);
-    return () => {
-      content.removeEventListener("pointerdown", onDown);
-      content.removeEventListener("pointermove", onMove);
-      content.removeEventListener("pointerup", onUp);
-      content.removeEventListener("pointercancel", onCancel);
+    // Mouse and pen come as pointer events; touch comes as touch events, which are the
+    // only ones that can stop the content from scrolling once a pull has started.
+    const onPointerDown = (event: PointerEvent) => {
+      if (event.pointerType === "touch" || event.button !== 0) return;
+      begin(event.pointerId, event.clientX, event.clientY, event.timeStamp, event.target, false);
     };
-  }, [contentRef]);
+    const onPointerMove = (event: PointerEvent) => {
+      if (event.pointerType === "touch") return;
+      const wasDragging = gesture?.state === "dragging";
+      if (move(event.pointerId, event.clientX, event.clientY, event.timeStamp) && !wasDragging && gesture?.state === "dragging") {
+        content.setPointerCapture(event.pointerId);
+      }
+    };
+    const onPointerUp = (event: PointerEvent) => {
+      if (event.pointerType !== "touch") end(event.pointerId, event.timeStamp);
+    };
+    const onPointerCancel = (event: PointerEvent) => {
+      if (event.pointerType !== "touch") cancel(event.pointerId);
+    };
+    const onTouchStart = (event: TouchEvent) => {
+      if (event.touches.length > 1) {
+        if (gesture) cancel(gesture.id);
+        return;
+      }
+      const touch = event.changedTouches[0];
+      if (touch) begin(touch.identifier, touch.clientX, touch.clientY, event.timeStamp, event.target, true);
+    };
+    const onTouchMove = (event: TouchEvent) => {
+      if (!gesture) return;
+      const touch = [...event.changedTouches].find((item) => item.identifier === gesture?.id);
+      if (touch && move(touch.identifier, touch.clientX, touch.clientY, event.timeStamp) && event.cancelable) event.preventDefault();
+    };
+    const onTouchEnd = (event: TouchEvent) => {
+      for (const touch of event.changedTouches) end(touch.identifier, event.timeStamp);
+    };
+    const onTouchCancel = (event: TouchEvent) => {
+      for (const touch of event.changedTouches) cancel(touch.identifier);
+    };
+    const onClick = (event: MouseEvent) => {
+      if (performance.now() > swallowClicksUntil) return;
+      swallowClicksUntil = 0;
+      event.stopPropagation();
+      event.preventDefault();
+    };
+
+    content.addEventListener("pointerdown", onPointerDown);
+    content.addEventListener("pointermove", onPointerMove);
+    content.addEventListener("pointerup", onPointerUp);
+    content.addEventListener("pointercancel", onPointerCancel);
+    content.addEventListener("touchstart", onTouchStart, { passive: true });
+    content.addEventListener("touchmove", onTouchMove, { passive: false });
+    content.addEventListener("touchend", onTouchEnd);
+    content.addEventListener("touchcancel", onTouchCancel);
+    content.addEventListener("click", onClick, { capture: true });
+    return () => {
+      content.removeEventListener("pointerdown", onPointerDown);
+      content.removeEventListener("pointermove", onPointerMove);
+      content.removeEventListener("pointerup", onPointerUp);
+      content.removeEventListener("pointercancel", onPointerCancel);
+      content.removeEventListener("touchstart", onTouchStart);
+      content.removeEventListener("touchmove", onTouchMove);
+      content.removeEventListener("touchend", onTouchEnd);
+      content.removeEventListener("touchcancel", onTouchCancel);
+      content.removeEventListener("click", onClick, { capture: true });
+    };
+  }, [contentRef, enabled]);
+}
+
+/**
+ * The sheet's scrim. It also opens the dialog: its effect runs before the sheet's content
+ * is laid out, so fields and buttons marked autoFocus can take focus in an open dialog.
+ */
+function SheetScrim({ scrimRef, openerRef }: { scrimRef: React.RefObject<HTMLDivElement | null>; openerRef: React.RefObject<Element | null> }) {
+  useLayoutEffect(() => {
+    const dialog = scrimRef.current?.parentElement;
+    if (!(dialog instanceof HTMLDialogElement) || dialog.open) return;
+    const active = document.activeElement;
+    openerRef.current = active && active !== document.body ? active : null;
+    try {
+      dialog.showModal();
+    } catch {
+      dialog.setAttribute("open", "");
+    }
+  }, [scrimRef, openerRef]);
+  return <div className="sheet-scrim" ref={scrimRef} aria-hidden="true" />;
 }
 
 /**
  * A modal sheet: rises from the bottom on small screens, a centred panel on large ones.
- * Uses the native dialog element, so focus stays inside and Escape closes it.
+ * Uses the native dialog element, so focus stays inside and Escape closes it. On a phone,
+ * page-style sheets push the page (or the sheet below) back, and every sheet slides away
+ * when it closes, however it was closed.
  */
 export function Sheet({
   onClose,
@@ -338,30 +710,48 @@ export function Sheet({
   onClose: () => void;
   children: ReactNode;
   label: string;
-  size?: "regular" | "tall" | "short" | "full";
+  size?: SheetSize;
 }) {
   const ref = useRef<HTMLDialogElement>(null);
+  const scrimRef = useRef<HTMLDivElement>(null);
   const contentRef = useRef<HTMLDivElement>(null);
+  const openerRef = useRef<Element | null>(null);
+  const entryRef = useRef<OpenSheet | null>(null);
   const depth = useContext(SheetDepth);
   const closeRef = useRef(onClose);
   closeRef.current = onClose;
-  useDragToDismiss(contentRef, onClose);
+  useDragToDismiss(contentRef, onClose, size !== "action");
 
   useLayoutEffect(() => {
     const dialog = ref.current;
-    if (dialog && !dialog.open) {
-      try {
-        dialog.showModal();
-      } catch {
-        dialog.setAttribute("open", "");
-      }
-    }
+    const scrim = scrimRef.current;
+    const content = contentRef.current;
+    if (!dialog || !scrim || !content) return;
+    const sheet: OpenSheet = { dialog, scrim, content, size, opener: openerRef.current, order: ++sheetOrder };
+    entryRef.current = sheet;
+    openSheets.push(sheet);
+    watchScreen();
     syncOpenSheets();
     return () => {
-      // Checked once this sheet has left the page; another may still be open below it.
-      requestAnimationFrame(syncOpenSheets);
+      const index = openSheets.indexOf(sheet);
+      if (index >= 0) openSheets.splice(index, 1);
+      const exit = captureExit(sheet);
+      queueMicrotask(() => {
+        // Still on the page: the effect is only being run again, not the sheet closing.
+        if (dialog.isConnected) return;
+        playExit(exit);
+        restoreFocus(sheet.opener);
+        syncOpenSheets();
+      });
     };
+    // The sheet registers once; its size is kept up to date below.
   }, []);
+
+  useLayoutEffect(() => {
+    if (!entryRef.current || entryRef.current.size === size) return;
+    entryRef.current.size = size;
+    syncOpenSheets();
+  }, [size]);
 
   return createPortal(
     <SheetDepth.Provider value={depth + 1}>
@@ -370,15 +760,18 @@ export function Sheet({
         className={cx("sheet", `sheet-${size}`)}
         aria-label={label}
         onCancel={(event) => {
+          // React passes a nested sheet's Escape up to this one too; it only closes the top one.
+          if (event.target !== ref.current) return;
           event.preventDefault();
           closeRef.current();
         }}
         onMouseDown={(event) => {
-          if (event.target === ref.current) closeRef.current();
+          if (event.target === ref.current || event.target === scrimRef.current) closeRef.current();
         }}
       >
+        <SheetScrim scrimRef={scrimRef} openerRef={openerRef} />
         <div className="sheet-content" ref={contentRef}>
-          <div className="sheet-grabber" aria-hidden="true" />
+          {size === "action" ? null : <div className="sheet-grabber" aria-hidden="true" />}
           {children}
         </div>
       </dialog>
@@ -387,7 +780,10 @@ export function Sheet({
   );
 }
 
-/** Asks before something that can't be undone, like the system confirmation dialog. */
+/**
+ * Asks before something that can't be undone, like the system action sheet: the question
+ * and the destructive choice in one group, Cancel on its own below.
+ */
 export function ConfirmSheet({
   title,
   message,
@@ -402,11 +798,13 @@ export function ConfirmSheet({
   onClose: () => void;
 }) {
   return (
-    <Sheet label={title} onClose={onClose} size="short">
+    <Sheet label={title} onClose={onClose} size="action">
       <div className="confirm">
-        <h2>{title}</h2>
-        {message ? <p>{message}</p> : null}
-        <div className="confirm-actions">
+        <div className="confirm-group">
+          <div className="confirm-header">
+            <h2>{title}</h2>
+            {message ? <p>{message}</p> : null}
+          </div>
           <button
             type="button"
             className="confirm-button is-destructive"
@@ -417,10 +815,10 @@ export function ConfirmSheet({
           >
             {confirmTitle}
           </button>
-          <button type="button" className="confirm-button" onClick={onClose} autoFocus>
-            Cancel
-          </button>
         </div>
+        <button type="button" className="confirm-button confirm-cancel" onClick={onClose} autoFocus>
+          Cancel
+        </button>
       </div>
     </Sheet>
   );
