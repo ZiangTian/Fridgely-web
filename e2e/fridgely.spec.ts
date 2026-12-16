@@ -1,0 +1,262 @@
+import { expect, test, type Locator, type Page } from "@playwright/test";
+
+/** Opens the app on a fresh in-memory kitchen, pinned to a known day. */
+async function launch(page: Page, { samples = true, tab = "today", memory = true }: { samples?: boolean; tab?: string; memory?: boolean } = {}) {
+  const params = new URLSearchParams({ now: "2026-12-16" });
+  if (memory) params.set("memory", "1");
+  if (samples) params.set("sample", "1");
+  await page.goto(`/?${params}#${tab}`);
+  await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
+}
+
+/** The sheet on top. */
+const topSheet = (page: Page) => page.locator("dialog[open]").last();
+
+/** Drags a row sideways with the mouse, like a swipe. */
+async function swipe(page: Page, row: Locator, distance: number) {
+  const box = await row.boundingBox();
+  if (!box) throw new Error("row not visible");
+  const y = box.y + box.height / 2;
+  const startX = distance > 0 ? box.x + 30 : box.x + box.width - 30;
+  await page.mouse.move(startX, y);
+  await page.mouse.down();
+  for (let step = 1; step <= 12; step++) await page.mouse.move(startX + (distance * step) / 12, y);
+  await page.mouse.up();
+}
+
+test("typing a name and pressing return adds it; the sheet stays open for the next one", async ({ page }) => {
+  await launch(page, { samples: false });
+  await page.getByRole("button", { name: "Add groceries" }).click();
+  const field = topSheet(page).getByRole("textbox", { name: "Add food" });
+  await field.fill("spi");
+  await field.press("Enter");
+  await expect(topSheet(page).getByText("Spinach", { exact: true })).toBeVisible();
+  await expect(field).toBeFocused();
+  await field.fill("Kimchi");
+  await field.press("Enter");
+  await expect(topSheet(page).getByText("Kimchi", { exact: true })).toBeVisible();
+  await topSheet(page).getByRole("button", { name: "Done" }).click();
+  await page.getByRole("tab", { name: "Fridge" }).click();
+  await expect(page.getByText("2 items")).toBeVisible();
+});
+
+test("swiping right marks an item as used, and Undo puts it back", async ({ page }) => {
+  await launch(page);
+  const row = page.getByRole("button", { name: /^Spinach(?! and)/ }).first();
+  await swipe(page, row, 280);
+  await expect(page.getByRole("status")).toHaveText(/Spinach used up/);
+  await expect(page.getByRole("button", { name: /^Spinach(?! and)/ })).toHaveCount(0);
+  await page.getByRole("button", { name: "Undo" }).click();
+  await expect(page.getByRole("button", { name: /^Spinach(?! and)/ }).first()).toBeVisible();
+});
+
+test("the context menu offers the same actions as swiping", async ({ page }) => {
+  await launch(page, { tab: "fridge" });
+  await page.getByRole("button", { name: /^Mushroom/ }).click({ button: "right" });
+  await page.getByRole("menuitem", { name: "Tossed" }).click();
+  await expect(page.getByRole("status")).toHaveText(/Mushroom removed/);
+  await expect(page.getByText("11 items")).toBeVisible();
+});
+
+test("the shopping list warns before you buy something you already have", async ({ page }) => {
+  await launch(page, { tab: "shop" });
+  await page.getByRole("textbox", { name: "Add to the list" }).fill("feta");
+  await expect(page.getByText(/You have feta, use by ~/)).toBeVisible();
+});
+
+test("running low and checking off items both work, and bought items go into the kitchen", async ({ page }) => {
+  await launch(page, { tab: "shop" });
+  await page.getByRole("button", { name: "Add Garlic to the list" }).click();
+  await expect(page.getByRole("checkbox", { name: "Garlic" })).toBeVisible();
+  await page.getByRole("checkbox", { name: "Lemons" }).click();
+  await expect(page.getByText("In the cart")).toBeVisible();
+  await page.getByRole("button", { name: "Put 1 item away" }).click();
+  await topSheet(page).getByRole("button", { name: "Add 1" }).click();
+  await expect(page.getByRole("status")).toHaveText(/1 item put away/);
+  await expect(page.getByRole("checkbox", { name: "Lemons" })).toHaveCount(0);
+});
+
+test('"3 apples" lands on the list as three, and the details show it', async ({ page }) => {
+  await launch(page, { tab: "shop" });
+  const field = page.getByRole("textbox", { name: "Add to the list" });
+  await field.fill("3 apples");
+  await field.press("Enter");
+  const row = page.locator(".shopping-row", { hasText: "Apples" });
+  await expect(row.locator(".shopping-amount")).toHaveText("3");
+  await row.getByRole("button", { name: /Edit how much/ }).click();
+  await expect(topSheet(page).getByRole("textbox", { name: "How many?" })).toHaveValue("3");
+});
+
+test("the recipe sheet can cook for more people, rescaling as it goes", async ({ page }) => {
+  await launch(page);
+  await page.locator(".recipe-row").first().click();
+  await expect(topSheet(page).getByText("1 serving", { exact: true })).toBeVisible();
+  await topSheet(page).getByRole("button", { name: "More: Servings" }).click();
+  await expect(topSheet(page).getByText("2 servings", { exact: true })).toBeVisible();
+});
+
+test("the meal prep switch is right on Today and shows its options", async ({ page }) => {
+  await launch(page);
+  await page.getByText("Meal prep", { exact: true }).click();
+  await expect(page.getByText("Keeps in", { exact: true })).toBeVisible();
+  await expect(page.getByText("Meal prep ideas")).toBeVisible();
+});
+
+test('"See all" opens the full recipe list', async ({ page }) => {
+  await launch(page);
+  await page.getByRole("button", { name: /See all \d+ recipes/ }).click();
+  await expect(topSheet(page).getByRole("heading", { name: "Recipes" })).toBeVisible();
+});
+
+test("a food's icon can be changed, and the choice sticks", async ({ page }) => {
+  await launch(page, { tab: "fridge" });
+  await page.getByRole("button", { name: /^Feta/ }).click({ button: "right" });
+  await page.getByRole("menuitem", { name: "Change icon" }).click();
+  await topSheet(page).getByRole("button", { name: "🥨" }).click();
+  await expect(page.getByRole("button", { name: /^Feta/ }).locator(".emoji")).toHaveText("🥨");
+  await page.getByRole("tab", { name: "Today" }).click();
+  await page.getByRole("tab", { name: "Fridge" }).click();
+  await expect(page.getByRole("button", { name: /^Feta/ }).locator(".emoji")).toHaveText("🥨");
+});
+
+test("a recipe typed in by hand lands in the collection", async ({ page }) => {
+  await launch(page, { tab: "recipes" });
+  await page.getByRole("button", { name: "Add recipe" }).click();
+  await page.getByRole("menuitem", { name: "Type it in" }).click();
+  await topSheet(page).getByRole("textbox", { name: "Title" }).fill("Feta toast");
+  await topSheet(page).getByRole("textbox", { name: "Ingredients" }).fill("1 slice bread\n30 g feta");
+  await topSheet(page).getByRole("button", { name: "Save" }).click();
+  await expect(page.getByRole("status")).toHaveText(/Saved Feta toast/);
+  await page.getByRole("searchbox", { name: "Search recipes" }).fill("feta toast");
+  await expect(page.getByRole("button", { name: /^Feta toast/ })).toBeVisible();
+});
+
+test("an assistant's reply pasted back fills in a recipe to check and save", async ({ page }) => {
+  await launch(page, { tab: "recipes" });
+  await page.getByRole("button", { name: "Add recipe" }).click();
+  await page.getByRole("menuitem", { name: "Import from a link or screenshot" }).click();
+  // Nothing on this sheet reads other sites: there's no "read the page" button.
+  await expect(topSheet(page).getByRole("button", { name: /Read the page/ })).toHaveCount(0);
+  const reply = [
+    "```",
+    "FRIDGELY RECIPE",
+    "Title: Berry smoothie bowl",
+    "Cuisine: American",
+    "Serves: 1",
+    "Small meal: yes",
+    "Source:",
+    "Ingredients:",
+    "- 1 cup frozen berries",
+    "- 1/2 banana",
+    "- 1/2 cup Greek yogurt",
+    "END",
+    "```",
+  ].join("\n");
+  await topSheet(page).getByRole("textbox", { name: "Paste the reply here" }).fill(reply);
+  await topSheet(page).getByRole("button", { name: "Fill in the recipe" }).click();
+  await expect(topSheet(page).getByRole("heading", { name: "Check the recipe" })).toBeVisible();
+  await expect(topSheet(page).getByRole("textbox", { name: "Title" })).toHaveValue("Berry smoothie bowl");
+  await topSheet(page).getByRole("button", { name: "Save" }).click();
+  await page.getByRole("searchbox", { name: "Search recipes" }).fill("berry smoothie bowl");
+  await expect(page.getByRole("button", { name: /^Berry smoothie bowl/ })).toBeVisible();
+});
+
+test("a reply in the wrong format says how to fix it", async ({ page }) => {
+  await launch(page, { tab: "recipes" });
+  await page.getByRole("button", { name: "Add recipe" }).click();
+  await page.getByRole("menuitem", { name: "Import from a link or screenshot" }).click();
+  await topSheet(page).getByRole("textbox", { name: "Paste the reply here" }).fill("Sure! Here is a recipe for pancakes.");
+  await topSheet(page).getByRole("button", { name: "Fill in the recipe" }).click();
+  await expect(topSheet(page).getByRole("alert")).toHaveText(/from FRIDGELY RECIPE to END/);
+});
+
+test("recipes can be edited from their sheet", async ({ page }) => {
+  await launch(page, { tab: "recipes" });
+  await page.getByRole("button", { name: /^Egg fried rice/ }).click();
+  await topSheet(page).getByRole("button", { name: "Edit" }).click();
+  await topSheet(page).getByRole("textbox", { name: "Title" }).fill("Weeknight fried rice");
+  await topSheet(page).getByRole("button", { name: "Save" }).click();
+  await expect(topSheet(page).getByRole("heading", { name: "Weeknight fried rice" })).toBeVisible();
+});
+
+test("the fridge guide links each time to a search, and takes foods of your own", async ({ page }) => {
+  await launch(page, { tab: "fridge" });
+  await page.getByRole("button", { name: "How long food keeps" }).click();
+  const link = topSheet(page).locator("a.guide-time").first();
+  await expect(link).toHaveAttribute("href", /google\.com\/search\?q=how\+long\+can/);
+  await topSheet(page).getByRole("button", { name: "Add a food" }).click();
+  await topSheet(page).getByRole("textbox", { name: "Food" }).fill("kimchi");
+  await topSheet(page).getByRole("button", { name: "More: Days it keeps" }).click();
+  await topSheet(page).getByRole("button", { name: "Save" }).click();
+  await expect(topSheet(page).getByText("Kimchi", { exact: true })).toBeVisible();
+});
+
+test("guide rows can be deleted, built-in ones included, and come back", async ({ page }) => {
+  await launch(page, { tab: "fridge" });
+  await page.getByRole("button", { name: "How long food keeps" }).click();
+  const first = topSheet(page).locator(".swipe-row").first();
+  const name = (await first.locator(".row-title").textContent()) ?? "";
+  await first.click({ button: "right" });
+  await page.getByRole("menuitem", { name: "Delete" }).click();
+  await expect(topSheet(page).locator(".row-title", { hasText: new RegExp(`^${name}$`) })).toHaveCount(0);
+  await topSheet(page).getByRole("button", { name: "Show 1 deleted food again" }).click();
+  await expect(topSheet(page).locator(".row-title", { hasText: new RegExp(`^${name}$`) }).first()).toBeVisible();
+});
+
+test("small meal shows food that can be eaten as it is", async ({ page }) => {
+  await launch(page);
+  await page.getByRole("combobox", { name: "Meal" }).selectOption("small");
+  await expect(page.getByText("Something small")).toBeVisible();
+  await expect(page.getByText(/^(Have the .* as it is|Drink the .*)$/).first()).toBeVisible();
+});
+
+test("a receipt read by an assistant ticks off the list and stocks the kitchen", async ({ page }) => {
+  await launch(page, { tab: "shop" });
+  await page.getByRole("button", { name: "Add from a receipt" }).click();
+  const receipt = [
+    "FRIDGELY RECEIPT",
+    "Currency: USD",
+    "Items:",
+    "- Lemons | 2 | count | 0.98 | Lemons",
+    "- Tortillas | 1 | pack | 2.49 | Tortillas",
+    "- Greek yogurt | 1 | count | 3.20 | -",
+    "END",
+  ].join("\n");
+  await topSheet(page).getByRole("textbox", { name: "Paste the reply here" }).fill(receipt);
+  await topSheet(page).getByRole("button", { name: "Read the receipt" }).click();
+  await expect(topSheet(page).getByRole("heading", { name: "Check the receipt" })).toBeVisible();
+  await topSheet(page).getByRole("button", { name: "Put 3 items away" }).click();
+  await expect(page.getByRole("status")).toHaveText(/3 items put away/);
+  await expect(page.getByRole("checkbox", { name: "Lemons" })).toHaveCount(0);
+  await expect(page.getByRole("checkbox", { name: "Tortillas" })).toHaveCount(0);
+  await expect(page.getByRole("checkbox", { name: "Oat milk" })).toBeVisible();
+});
+
+test("what a food cost can be noted and shows on its row", async ({ page }) => {
+  await launch(page, { tab: "fridge" });
+  await page.getByRole("button", { name: /^Feta/ }).click();
+  await topSheet(page).getByRole("textbox", { name: "What you paid (optional)" }).fill("3.49");
+  await topSheet(page).getByRole("button", { name: "Done" }).click();
+  await expect(page.getByRole("button", { name: /^Feta/ })).toContainText("3.49");
+});
+
+test("filters that match nothing keep their chips and offer a way back", async ({ page }) => {
+  await launch(page, { tab: "recipes" });
+  await page.getByRole("searchbox", { name: "Search recipes" }).fill("zzzz");
+  await expect(page.getByText(/No recipes match/)).toBeVisible();
+  await expect(page.getByRole("button", { name: "Small meals" })).toBeVisible();
+  await page.getByRole("button", { name: "Show all recipes" }).click();
+  await expect(page.getByRole("button", { name: /^Egg fried rice/ })).toBeVisible();
+});
+
+test("the kitchen is saved in the browser and survives a reload", async ({ page }) => {
+  await launch(page, { samples: false, memory: false });
+  await page.getByRole("button", { name: "Add groceries" }).click();
+  const field = topSheet(page).getByRole("textbox", { name: "Add food" });
+  await field.fill("Kale");
+  await field.press("Enter");
+  await topSheet(page).getByRole("button", { name: "Done" }).click();
+  await page.reload();
+  await page.getByRole("tab", { name: "Fridge" }).click();
+  await expect(page.getByRole("button", { name: /^Kale/ })).toBeVisible();
+});
