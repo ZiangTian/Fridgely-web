@@ -3,7 +3,7 @@ import type { IconName } from "../design/Icon";
 import { safeLocalStorage } from "./store";
 
 /** Something components can subscribe to with `useSyncExternalStore`. */
-abstract class Observable {
+export abstract class Observable {
   version = 0;
   private listeners = new Set<() => void>();
   subscribe = (listener: () => void): (() => void) => {
@@ -123,7 +123,14 @@ interface PreferenceValues {
   /** Staples assumed to be on hand. Null means "use the bundled defaults". */
   customStaples: string[] | null;
   fridgeGrouping: FridgeGrouping;
+  /** When a synced setting last changed here (milliseconds since 1970; 0 for never). */
+  syncedChangedAt: number;
 }
+
+/** Settings that follow the user to their other devices; the rest stay with this one. */
+const syncedKeys = ["mode", "mealPrepMeals", "mealPrepStorage", "hiddenGuideFoods", "customIcons", "customStaples"] as const;
+type SyncedKey = (typeof syncedKeys)[number];
+export type SyncedSettings = Pick<PreferenceValues, SyncedKey | "syncedChangedAt">;
 
 const PREFERENCES_KEY = "fridgely.preferences";
 
@@ -137,6 +144,7 @@ const defaults = (): PreferenceValues => ({
   customIcons: {},
   customStaples: null,
   fridgeGrouping: "urgency",
+  syncedChangedAt: 0,
 });
 
 /**
@@ -166,7 +174,7 @@ export class Preferences extends Observable {
     if (typeof raw !== "object" || raw === null) return base;
     const r = raw as Record<string, unknown>;
     const strings = (value: unknown) => (Array.isArray(value) ? value.filter((v): v is string => typeof v === "string") : null);
-    return {
+    const values: PreferenceValues = {
       mode: r.mode === "mealPrep" ? "mealPrep" : "single",
       mealPrepMeals: typeof r.mealPrepMeals === "number" && r.mealPrepMeals > 0 ? Math.round(r.mealPrepMeals) : base.mealPrepMeals,
       mealPrepStorage: MealPrepStorageCases.includes(r.mealPrepStorage as MealPrepStorage) ? (r.mealPrepStorage as MealPrepStorage) : base.mealPrepStorage,
@@ -179,7 +187,37 @@ export class Preferences extends Observable {
           : {},
       customStaples: strings(r.customStaples),
       fridgeGrouping: r.fridgeGrouping === "location" ? "location" : "urgency",
+      syncedChangedAt: typeof r.syncedChangedAt === "number" && Number.isFinite(r.syncedChangedAt) ? r.syncedChangedAt : 0,
     };
+    // Settings chosen before sync existed carry no time. Count them as changed, so they
+    // win over another device's untouched defaults.
+    if (values.syncedChangedAt === 0 && JSON.stringify(Preferences.pickSynced(values)) !== JSON.stringify(Preferences.pickSynced(base))) {
+      values.syncedChangedAt = 1;
+    }
+    return values;
+  }
+
+  /** Reads synced settings from another device, with defaults for anything missing. */
+  static decodeSynced(raw: unknown): SyncedSettings {
+    return Preferences.pickSynced(Preferences.decode(raw));
+  }
+
+  private static pickSynced(values: PreferenceValues): SyncedSettings {
+    const picked = { syncedChangedAt: values.syncedChangedAt } as SyncedSettings;
+    for (const key of syncedKeys) (picked as Record<string, unknown>)[key] = values[key];
+    return picked;
+  }
+
+  /** The settings to share with other devices, and when they last changed here. */
+  get syncedSettings(): SyncedSettings {
+    return Preferences.pickSynced(this.values);
+  }
+
+  /** Takes settings synced from another device, without counting it as a change here. */
+  applySyncedSettings(settings: SyncedSettings): void {
+    this.values = { ...this.values, ...settings };
+    this.save();
+    this.notify();
   }
 
   /** Picks up changes saved by another tab. */
@@ -200,12 +238,17 @@ export class Preferences extends Observable {
 
   private set<K extends keyof PreferenceValues>(key: K, value: PreferenceValues[K]): void {
     this.values = { ...this.values, [key]: value };
+    if ((syncedKeys as readonly string[]).includes(key)) this.values.syncedChangedAt = Date.now();
+    this.save();
+    this.notify();
+  }
+
+  private save(): void {
     try {
       this.storage?.setItem(PREFERENCES_KEY, JSON.stringify(this.values));
     } catch {
       // Storage full or blocked: keep working in memory.
     }
-    this.notify();
   }
 
   get mode() { return this.values.mode; }

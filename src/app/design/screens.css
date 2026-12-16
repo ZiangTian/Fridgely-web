@@ -868,3 +868,76 @@
 .confirm-button:focus-visible {
   outline-offset: -3px;
 }
+
+/* MARK: Sync */
+
+.sync-intro {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  padding: 8px 12px 22px;
+}
+
+.sync-intro-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 60px;
+  height: 60px;
+  margin-bottom: 12px;
+  border-radius: 16px;
+  background: var(--sage-soft);
+  color: var(--sage-ink);
+}
+
+.sync-intro h2 {
+  margin: 0;
+  font-family: var(--font-display);
+  font-size: 22px;
+  font-weight: 700;
+  letter-spacing: -0.015em;
+}
+
+.sync-intro p {
+  margin: 8px 0 0;
+  color: var(--secondary-text);
+  font-size: 15px;
+  line-height: 1.4;
+}
+
+.sync-step {
+  padding: 12px 14px;
+}
+
+.sheet-body > .sync-step {
+  padding: 0 0 12px;
+}
+
+a.button {
+  text-decoration: none;
+}
+
+.sync-error {
+  color: var(--destructive);
+}
+
+.sync-account-text {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.sync-account .icon {
+  color: var(--sage-ink);
+  flex: none;
+}
+
+.sync-status {
+  color: var(--secondary-text);
+  font-size: 15px;
+}
+
+.sync-status.is-error {
+  color: var(--destructive);
+}

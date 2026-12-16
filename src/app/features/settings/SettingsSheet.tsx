@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { useApp } from "../../AppContext";
+import { useApp, useSync } from "../../AppContext";
 import { Copy, formatNumber } from "../../design/copy";
 import { Icon } from "../../design/Icon";
 import { NavigationStack } from "../../design/nav";
@@ -8,9 +8,10 @@ import { KitchenActions } from "../../model/kitchenActions";
 import { RecipeSeeder, insertSampleData } from "../../model/seeding";
 import type { FoodItem, UsageEvent } from "../../model/store";
 import { toDateInput } from "../fridge/EditItemSheet";
+import { SyncPage } from "./SyncPage";
 import { WeeklyChart } from "./WeeklyChart";
 
-type Page = "main" | "staples" | "summary";
+type Page = "main" | "staples" | "summary" | "sync";
 
 /** Everything used rarely, behind one button. Short on purpose. */
 export function SettingsSheet({ onClose }: { onClose: () => void }) {
@@ -23,6 +24,7 @@ export function SettingsSheet({ onClose }: { onClose: () => void }) {
           { id: "main", content: <SettingsMain onClose={onClose} onOpen={setPage} /> },
           page === "staples" && { id: "staples", content: <StaplesEditor />, onBack: back },
           page === "summary" && { id: "summary", content: <KitchenSummary />, onBack: back },
+          page === "sync" && { id: "sync", content: <SyncPage />, onBack: back },
         ]}
       />
     </Sheet>
@@ -31,6 +33,7 @@ export function SettingsSheet({ onClose }: { onClose: () => void }) {
 
 function SettingsMain({ onClose, onOpen }: { onClose: () => void; onOpen: (page: Page) => void }) {
   const { data, preferences, store, now, actions } = useApp();
+  const { state: syncState } = useSync();
   const [confirmingClear, setConfirmingClear] = useState(false);
   const missing = RecipeSeeder.missingStarters(store).length;
 
@@ -76,6 +79,21 @@ function SettingsMain({ onClose, onOpen }: { onClose: () => void; onOpen: (page:
           </ActionRow>
         </Section>
 
+        <Section header="Sync" footer="Keep your kitchen the same on your phone and computer, through your own Dropbox.">
+          <ActionRow
+            icon="cloud"
+            onClick={() => onOpen("sync")}
+            trailing={
+              <>
+                <span className="row-detail">{syncState.phase === "off" ? "Off" : "On"}</span>
+                <Icon name="chevronRight" size={16} className="row-chevron" />
+              </>
+            }
+          >
+            Dropbox
+          </ActionRow>
+        </Section>
+
         <Section header="About">
           <div className="row about-row">
             <Icon name="info" size={18} />
@@ -83,7 +101,7 @@ function SettingsMain({ onClose, onOpen }: { onClose: () => void; onOpen: (page:
           </div>
           <div className="row about-row">
             <Icon name="lock" size={18} />
-            <span>Suggestions come from simple, visible rules. No AI, no account, no tracking. Your data stays in this browser on this device.</span>
+            <span>Suggestions come from simple, visible rules. No AI, no account, no tracking. Your kitchen stays on this device, and in your own Dropbox only if you turn on sync.</span>
           </div>
         </Section>
       </SheetBody>

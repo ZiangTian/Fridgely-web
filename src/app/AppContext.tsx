@@ -4,6 +4,7 @@ import { KitchenActions } from "./model/kitchenActions";
 import { RecipeBook } from "./model/helpers";
 import { AppClock, Preferences, Toaster } from "./model/services";
 import { KitchenStore, type KitchenData } from "./model/store";
+import type { SyncService, SyncState } from "./sync/SyncService";
 
 export interface AppServices {
   store: KitchenStore;
@@ -11,6 +12,7 @@ export interface AppServices {
   clock: AppClock;
   toaster: Toaster;
   recipeBook: RecipeBook;
+  sync: SyncService;
 }
 
 const AppContext = createContext<AppServices | null>(null);
@@ -45,6 +47,14 @@ export function useApp(): AppState {
     }),
     [services, storeVersion, preferencesVersion, clockVersion],
   );
+}
+
+/** Dropbox sync and where it's at, re-rendering the caller as that changes. */
+export function useSync(): { sync: SyncService; state: SyncState } {
+  const services = useContext(AppContext);
+  if (!services) throw new Error("useSync needs an AppProvider");
+  useSyncExternalStore(services.sync.subscribe, services.sync.getVersion);
+  return { sync: services.sync, state: services.sync.state };
 }
 
 export function useToast(): Toaster {

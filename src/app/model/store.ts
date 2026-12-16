@@ -92,6 +92,33 @@ export interface KitchenData {
   savedRecipes: SavedRecipe[];
   usageEvents: UsageEvent[];
   guideEntries: GuideEntry[];
+  /** Bookkeeping for sync; the records themselves stay as they are on iOS. */
+  stamps: SyncStamps;
+}
+
+/**
+ * When each record last changed and which were deleted, so two devices can be merged
+ * record by record: the newer version of a record wins, and a deletion wins over any
+ * version older than it. Times are milliseconds since 1970; a record without a stamp
+ * counts as never changed.
+ */
+export interface SyncStamps {
+  changed: Record<string, number>;
+  deleted: Record<string, number>;
+}
+
+export type RecordCollection = "foodItems" | "shoppingItems" | "savedRecipes" | "usageEvents" | "guideEntries";
+export const recordCollections: RecordCollection[] = ["foodItems", "shoppingItems", "savedRecipes", "usageEvents", "guideEntries"];
+
+/** Deletions are remembered this long, so a device that's been away still learns of them. */
+export const DELETION_MEMORY_MS = 400 * 24 * 60 * 60 * 1000;
+
+/**
+ * Built-in recipes get the same id on every device, so copies made on two devices are
+ * one record when they meet, and deleting one deletes it everywhere.
+ */
+export function starterRecordID(starterID: string): string {
+  return `starter-${starterID}`;
 }
 
 export function newID(): string {
@@ -275,19 +302,55 @@ const list = <T,>(value: unknown, decode: (raw: Raw) => T): T[] =>
   Array.isArray(value) ? value.filter((v): v is Raw => typeof v === "object" && v !== null).map(decode) : [];
 
 export function emptyData(): KitchenData {
-  return { foodItems: [], shoppingItems: [], savedRecipes: [], usageEvents: [], guideEntries: [] };
+  return { foodItems: [], shoppingItems: [], savedRecipes: [], usageEvents: [], guideEntries: [], stamps: { changed: {}, deleted: {} } };
 }
+
+const times = (value: unknown): Record<string, number> => {
+  if (typeof value !== "object" || value === null) return {};
+  return Object.fromEntries(
+    Object.entries(value as Raw).filter((entry): entry is [string, number] => typeof entry[1] === "number" && Number.isFinite(entry[1])),
+  );
+};
 
 export function decodeData(raw: unknown): KitchenData {
   if (typeof raw !== "object" || raw === null) return emptyData();
   const r = raw as Raw;
-  return {
+  const stamps = typeof r.stamps === "object" && r.stamps !== null ? (r.stamps as Raw) : {};
+  const data: KitchenData = {
     foodItems: list(r.foodItems, decodeFood),
     shoppingItems: list(r.shoppingItems, decodeShopping),
     savedRecipes: list(r.savedRecipes, decodeRecipe),
     usageEvents: list(r.usageEvents, decodeEvent),
     guideEntries: list(r.guideEntries, decodeGuide),
+    stamps: { changed: times(stamps.changed), deleted: times(stamps.deleted) },
   };
+  giveStartersTheirIDs(data);
+  return data;
+}
+
+/** Older saves gave built-in recipes random ids; moves each to its shared id. */
+function giveStartersTheirIDs(data: KitchenData): void {
+  const taken = new Set(data.savedRecipes.map((recipe) => recipe.id));
+  for (const recipe of data.savedRecipes) {
+    if (!recipe.starterID) continue;
+    const shared = starterRecordID(recipe.starterID);
+    if (recipe.id === shared || taken.has(shared)) continue;
+    const changed = data.stamps.changed[recipe.id];
+    delete data.stamps.changed[recipe.id];
+    if (changed !== undefined) data.stamps.changed[shared] = changed;
+    taken.delete(recipe.id);
+    taken.add(shared);
+    recipe.id = shared;
+  }
+}
+
+/** Each record's content without its bookkeeping, to tell whether it changed. */
+function fingerprints(data: KitchenData): Map<string, string> {
+  const result = new Map<string, string>();
+  for (const collection of recordCollections) {
+    for (const record of data[collection]) result.set(record.id, JSON.stringify(record));
+  }
+  return result;
 }
 
 // MARK: - The store
@@ -334,8 +397,16 @@ export class KitchenStore {
 
   getVersion = (): number => this.version;
 
-  /** Runs `body`, then saves and notifies once. Changes may nest. */
-  change<T>(body: (data: KitchenData) => T): T {
+  /**
+   * Runs `body`, then stamps what changed, saves and notifies once. Changes may nest.
+   * With `pristine`, records added here count as never changed (used for built-in
+   * recipes seeded on a new device, so they never override edits made elsewhere).
+   */
+  change<T>(body: (data: KitchenData) => T, options: { pristine?: boolean } = {}): T {
+    if (this.depth === 0) {
+      this.before = fingerprints(this.data);
+      this.pristine = options.pristine === true;
+    }
     this.depth += 1;
     try {
       const result = body(this.data);
@@ -345,11 +416,49 @@ export class KitchenStore {
       this.depth -= 1;
       if (this.depth === 0 && this.dirty) {
         this.dirty = false;
+        this.stamp(Date.now());
         this.version += 1;
         this.save();
         this.listeners.forEach((listener) => listener());
       }
     }
+  }
+
+  private before = new Map<string, string>();
+  private pristine = false;
+
+  private stamp(now: number): void {
+    const { changed, deleted } = this.data.stamps;
+    const after = fingerprints(this.data);
+    for (const [id, content] of after) {
+      const previous = this.before.get(id);
+      if (previous === content) continue;
+      if (previous === undefined && this.pristine) delete changed[id];
+      else changed[id] = now;
+      delete deleted[id];
+    }
+    for (const id of this.before.keys()) {
+      if (after.has(id)) continue;
+      deleted[id] = now;
+      delete changed[id];
+    }
+    for (const [id, when] of Object.entries(deleted)) {
+      if (now - when > DELETION_MEMORY_MS) delete deleted[id];
+    }
+    this.before = new Map();
+  }
+
+  /**
+   * Takes the kitchen as merged with another device. Records keep their identity where
+   * they already existed, so anything holding one sees the new values. Nothing is
+   * stamped: the merged data carries its own stamps.
+   */
+  applyMerged(next: KitchenData): void {
+    for (const collection of recordCollections) reconcile(this.data[collection] as { id: string }[], next[collection] as { id: string }[]);
+    this.data.stamps = { changed: { ...next.stamps.changed }, deleted: { ...next.stamps.deleted } };
+    this.version += 1;
+    this.save();
+    this.listeners.forEach((listener) => listener());
   }
 
   /** Picks up changes saved by another tab. */
@@ -378,6 +487,17 @@ export class KitchenStore {
       // Storage full or blocked: keep working in memory.
     }
   }
+}
+
+function reconcile<T extends { id: string }>(current: T[], next: T[]): void {
+  const existing = new Map(current.map((record) => [record.id, record]));
+  const result = next.map((record) => {
+    const mine = existing.get(record.id);
+    if (!mine) return record;
+    Object.assign(mine, record);
+    return mine;
+  });
+  current.splice(0, current.length, ...result);
 }
 
 export function safeLocalStorage(): Storage | null {

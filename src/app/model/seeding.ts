@@ -1,20 +1,22 @@
 import { Kitchen, type RecipeCandidate } from "../../core";
 import type { Preferences } from "./services";
-import { makeFoodItem, makeSavedRecipe, makeShoppingItem, makeUsageEvent, type KitchenStore } from "./store";
+import { makeFoodItem, makeSavedRecipe, makeShoppingItem, makeUsageEvent, starterRecordID, type KitchenStore } from "./store";
 
 // MARK: - Built-in recipes
 
 /**
  * Puts the built-in recipes into the user's collection, so they can be edited, re-tagged
- * or deleted like any other recipe. Each copy carries its starter id: a recipe already
- * present is never added twice, and a future sync can fold together copies made on
- * different devices.
+ * or deleted like any other recipe. Each copy carries its starter id and a record id
+ * derived from it: a recipe already present is never added twice, and copies made on
+ * different devices are the same record when they sync.
  */
 export const RecipeSeeder = {
   /** Runs once, on the first visit. */
   seedIfNeeded(store: KitchenStore, preferences: Preferences, kitchen: Kitchen = Kitchen.bundled): void {
     if (preferences.seededStarterRecipes) return;
-    RecipeSeeder.addMissingStarters(store, kitchen);
+    // Seeded copies count as never changed, so edits and deletions synced from another
+    // device always win over them.
+    RecipeSeeder.addMissingStarters(store, kitchen, { pristine: true });
     preferences.seededStarterRecipes = true;
   },
 
@@ -25,13 +27,14 @@ export const RecipeSeeder = {
   },
 
   /** Adds back any built-in recipe that's missing. Returns how many were added. */
-  addMissingStarters(store: KitchenStore, kitchen: Kitchen = Kitchen.bundled): number {
+  addMissingStarters(store: KitchenStore, kitchen: Kitchen = Kitchen.bundled, options: { pristine?: boolean } = {}): number {
     const missing = RecipeSeeder.missingStarters(store, kitchen);
     if (missing.length === 0) return 0;
     store.change((data) => {
       for (const recipe of missing) {
         data.savedRecipes.push(
           makeSavedRecipe({
+            id: starterRecordID(recipe.id),
             title: recipe.title,
             sourceURLString: recipe.sourceURL,
             servings: recipe.servings,
@@ -44,7 +47,7 @@ export const RecipeSeeder = {
           }),
         );
       }
-    });
+    }, options);
     return missing.length;
   },
 };

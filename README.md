@@ -14,9 +14,9 @@ This is the web version of the Fridgely iOS app: the same rules, data and screen
 - **Shop** — a list grouped by aisle with how much you want of each thing ("2 lemons" works as typed), a warning about food already at home, nudges toward sensible amounts for one person, suggestions for what you've recently used up, a large one-handed shop mode that keeps the screen on, and one step to put bought items away with estimated dates.
 - **Receipts** — after a shop, copy a prompt (it carries your current list) into an assistant with your receipt or order screenshot and paste the reply back: list items you bought come off the list (or keep what's still wanted), extras go straight into the kitchen, with amounts and prices.
 - **Add food** — type and press return, or tap a quick pick (your recent foods first, then common groceries).
-- **Settings** — pantry staples, restoring built-in recipes, a quiet used-and-tossed summary, CSV export and sample food.
+- **Settings** — pantry staples, restoring built-in recipes, a quiet used-and-tossed summary, CSV export, sample food and Dropbox sync.
 
-Suggestions come from simple, visible rules over bundled data — no generative AI, no tracking, no account. Your kitchen is saved in this browser's local storage and never leaves the device. Shelf-life figures are conservative estimates, and the app says so.
+Suggestions come from simple, visible rules over bundled data — no generative AI, no tracking, no account. Your kitchen is saved in this browser's local storage, and leaves the device only if you turn on sync with your own Dropbox. Shelf-life figures are conservative estimates, and the app says so.
 
 The design follows the iOS app: grouped lists on a warm cream canvas, sage green accents, apricot, clay and berry for soon, today and past date, emoji food and dish icons, and dark mode and increased-contrast variants. Phones get a floating glass tab bar whose selection springs from tab to tab, glass toolbar buttons that stay put while the page scrolls under a soft edge, a small title that replaces the large one, and sheets you can pull down to close. Wide screens get a sidebar.
 
@@ -25,6 +25,14 @@ The design follows the iOS app: grouped lists on a warm cream canvas, sage green
 Open the site in Safari, tap **Share**, then **Add to Home Screen** (keep **Open as Web App** on). Fridgely then opens full screen from its own icon, with the status bar in the app's colours, a launch screen that matches the canvas in light and dark mode, and no browser bars. It keeps working offline. On Android, Chrome offers **Install app** from its menu.
 
 The Home Screen app keeps its own copy of your kitchen, separate from Safari's.
+
+## Sync with Dropbox
+
+Settings › Dropbox keeps the kitchen the same on every device, with no Fridgely account or server. Tap **Open Dropbox**, allow Fridgely, and paste the code Dropbox shows back into the app; each device does this once and then stays connected. Fridgely keeps one file, `Fridgely/kitchen.json`, in its own folder in your Dropbox and syncs it whenever the app is open: when it opens or comes back to the front, shortly after any change, when the device comes back online, and every few minutes. Food, the shopping list, recipes, the fridge guide, the used-and-tossed history and the main settings sync; the rest stays per device.
+
+Devices are merged record by record: the newer version of each record wins, and something deleted on one device is deleted everywhere. Two devices saving at once never overwrite each other; the second one merges again and retries. A device joining with food of its own asks whether to combine the two kitchens or use the one in Dropbox.
+
+The Dropbox app it uses is set up in the [Dropbox App Console](https://www.dropbox.com/developers/apps): its **Permissions** need `files.content.read` and `files.content.write`, and **Allow public clients (Implicit Grant & PKCE)** stays on. No redirect URI is needed, and the app secret is never used; only the app key is in the code (`src/app/sync/dropbox.ts`, or `VITE_DROPBOX_APP_KEY` at build time to use another app).
 
 ## Differences from the iOS app
 
@@ -37,7 +45,7 @@ The Home Screen app keeps its own copy of your kitchen, separate from Safari's.
 |---|---|
 | `src/core/` | All the logic, with no UI: food catalog and ingredient matching, expiry math, ranking, recipe scoring, meal-prep filtering, quantity scaling, shopping advice and the assistant prompt formats. Fully unit-tested. |
 | `src/core/resources/` | Human-editable data: shelf life (with each food's emoji), starter recipes, dish icons, synonyms, staples and quick picks, the icon library, the fridge guide and the text-cleaning lexicon. |
-| `src/app/` | The React app: records and storage (`model/`), design system and wording (`design/`), and one folder per screen (`features/`). |
+| `src/app/` | The React app: records and storage (`model/`), Dropbox sync (`sync/`), design system and wording (`design/`), and one folder per screen (`features/`). |
 | `e2e/` | End-to-end tests of the everyday flows. |
 | `public/` | Icons, launch images, the web app manifest and the offline service worker. |
 | `scripts/` | `launch-images.mjs` writes the iPhone launch images and prints their tags for `index.html`. |

@@ -77,6 +77,19 @@ export function lowercasedFirst(text: string): string {
 
 // MARK: - Expiry
 
+const clockTime = new Intl.DateTimeFormat(undefined, { hour: "numeric", minute: "2-digit" });
+
+/** "just now", "5 minutes ago", "today at 9:41", "yesterday at 18:02", "on Dec 14". */
+export function syncedAgo(when: Date, now: Date): string {
+  const seconds = Math.max(0, (now.getTime() - when.getTime()) / 1000);
+  if (seconds < 60) return "just now";
+  if (seconds < 3600) return `${plural(Math.floor(seconds / 60), "minute", "minutes")} ago`;
+  const days = calendarDaysBetween(when, now);
+  if (days === 0) return `today at ${clockTime.format(when)}`;
+  if (days === 1) return `yesterday at ${clockTime.format(when)}`;
+  return `on ${formatMediumDate(when)}`;
+}
+
 export const Copy = {
   relative(relative: RelativeExpiry): string {
     switch (relative.kind) {
