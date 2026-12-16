@@ -13,6 +13,7 @@ import {
 import { createPortal } from "react-dom";
 import { haptic, selectionHaptic, supportsSwitch } from "./haptics";
 import { Icon, type IconName } from "./Icon";
+import { useNavigationPage } from "./nav";
 
 const cx = (...names: (string | false | null | undefined)[]) => names.filter(Boolean).join(" ");
 
@@ -93,7 +94,10 @@ export function ToolbarButton({
   );
 }
 
-/** The bar at the top of a sheet: an inline title between two text buttons. */
+/**
+ * The bar at the top of a sheet: an inline title between two text buttons. On a page of a
+ * navigation stack the title also names the page, for the back button and screen readers.
+ */
 export function SheetBar({
   title,
   leading,
@@ -103,10 +107,17 @@ export function SheetBar({
   leading?: ReactNode;
   trailing?: ReactNode;
 }) {
+  const page = useNavigationPage();
+  const reportTitle = page?.setTitle;
+  useLayoutEffect(() => {
+    reportTitle?.(title);
+  }, [reportTitle, title]);
   return (
     <div className="sheet-bar">
       <div className="sheet-bar-side">{leading}</div>
-      <h2 className="sheet-title">{title}</h2>
+      <h2 className="sheet-title" id={page?.titleID}>
+        {title}
+      </h2>
       <div className="sheet-bar-side sheet-bar-trailing">{trailing}</div>
     </div>
   );
@@ -135,11 +146,53 @@ export function BarButton({
   );
 }
 
-export function BackButton({ onClick, label = "Back" }: { onClick: () => void; label?: string }) {
+/**
+ * Goes back a page. Inside a navigation stack it reads "‹ Settings", the title of the page
+ * below, and falls back to "Back" when that title doesn't fit beside this page's title.
+ */
+export function BackButton({ onClick, label }: { onClick?: () => void; label?: string }) {
+  const page = useNavigationPage();
+  const title = (label ?? page?.backTitle ?? "").trim();
+  const [fits, setFits] = useState(true);
+  const buttonRef = useRef<HTMLButtonElement>(null);
+  const shownRef = useRef<HTMLSpanElement>(null);
+  const fullRef = useRef<HTMLSpanElement>(null);
+
+  useLayoutEffect(() => {
+    const button = buttonRef.current;
+    const side = button?.parentElement;
+    const shown = shownRef.current;
+    const full = fullRef.current;
+    if (!button || !side || !shown || !full) return;
+    const measure = () => {
+      // The button's own margin pulls it 8px past the side's edge.
+      const needed = button.offsetWidth - shown.offsetWidth + full.offsetWidth;
+      setFits(needed <= side.clientWidth + 8);
+    };
+    measure();
+    const observer = new ResizeObserver(measure);
+    observer.observe(side);
+    return () => observer.disconnect();
+  }, [title]);
+
+  const shown = title !== "" && fits ? title : "Back";
   return (
-    <button type="button" className="bar-button back-button" onClick={onClick}>
-      <Icon name="chevronLeft" size={20} />
-      {label}
+    <button
+      ref={buttonRef}
+      type="button"
+      className="bar-button back-button"
+      onClick={onClick ?? page?.back ?? undefined}
+      aria-label={title !== "" ? `Back to ${title}` : undefined}
+    >
+      <Icon name="chevronLeft" size={22} className="back-button-chevron" />
+      <span className="back-button-label" ref={shownRef}>
+        {shown}
+      </span>
+      {title !== "" ? (
+        <span className="back-button-measure" ref={fullRef} aria-hidden="true">
+          {title}
+        </span>
+      ) : null}
     </button>
   );
 }

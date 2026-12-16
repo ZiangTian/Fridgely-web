@@ -359,3 +359,94 @@ test.describe("with a finger", () => {
     await expect(page.getByRole("status")).toHaveText(/Mushroom removed/);
   });
 });
+
+test("a page pushed in a sheet goes back to the page below, named on its back button", async ({ page }) => {
+  await launch(page);
+  await page.getByRole("button", { name: "Settings" }).click();
+  await topSheet(page).getByRole("button", { name: /^Pantry staples/ }).click();
+  const title = topSheet(page).getByRole("heading", { name: "Pantry staples" });
+  await expect(title).toBeVisible();
+  await expect(title).toBeFocused();
+  const back = topSheet(page).getByRole("button", { name: "Back to Settings" });
+  await expect(back.locator(".back-button-label")).toHaveText("Settings");
+  await back.click();
+  await expect(topSheet(page).getByRole("heading", { name: "Settings" })).toBeVisible();
+  await expect(topSheet(page).getByRole("heading", { name: "Pantry staples" })).toHaveCount(0);
+  // Focus goes back to the row that opened the page.
+  await expect(topSheet(page).getByRole("button", { name: /^Pantry staples/ })).toBeFocused();
+  // Escape closes the whole sheet, from any page.
+  await topSheet(page).getByRole("button", { name: /^Pantry staples/ }).click();
+  await expect(topSheet(page).getByRole("heading", { name: "Pantry staples" })).toBeFocused();
+  await page.keyboard.press("Escape");
+  await expect(page.locator("dialog[open]")).toHaveCount(0);
+});
+
+test('a back button whose title doesn\'t fit just says "Back"', async ({ page }) => {
+  await launch(page, { tab: "recipes" });
+  await page.getByRole("button", { name: "Add recipe" }).click();
+  await page.getByRole("menuitem", { name: "Import from a link or screenshot" }).click();
+  const reply = ["FRIDGELY RECIPE", "Title: Toast", "Serves: 1", "Ingredients:", "- 1 slice bread", "END"].join("\n");
+  await topSheet(page).getByRole("textbox", { name: "Paste the reply here" }).fill(reply);
+  await topSheet(page).getByRole("button", { name: "Fill in the recipe" }).click();
+  await expect(topSheet(page).getByRole("heading", { name: "Check the recipe" })).toBeVisible();
+  const back = topSheet(page).getByRole("button", { name: "Back to Import a recipe" });
+  await expect(back.locator(".back-button-label")).toHaveText("Back");
+  await back.click();
+  // The reply is still there, as it was left.
+  await expect(topSheet(page).getByRole("textbox", { name: "Paste the reply here" })).toHaveValue(reply);
+});
+
+test("going back keeps the page below as it was, scroll position included", async ({ page }) => {
+  await launch(page, { tab: "recipes" });
+  await page.getByRole("button", { name: /^Egg fried rice/ }).click();
+  await topSheet(page).getByRole("button", { name: "More: Servings" }).click();
+  await expect(topSheet(page).getByText("2 servings", { exact: true })).toBeVisible();
+  const body = topSheet(page).locator(".nav-page:not([inert]) .sheet-body");
+  await body.evaluate((element) => (element.scrollTop = 240));
+  const scrolled = await body.evaluate((element) => element.scrollTop);
+  expect(scrolled).toBeGreaterThan(100);
+  await topSheet(page).getByRole("button", { name: "Edit" }).click();
+  await expect(topSheet(page).getByRole("heading", { name: "Edit recipe" })).toBeVisible();
+  await topSheet(page).getByRole("button", { name: "Back", exact: true }).click();
+  await expect(topSheet(page).getByRole("heading", { name: "Edit recipe" })).toHaveCount(0);
+  await expect(topSheet(page).getByText("2 servings", { exact: true })).toBeVisible();
+  expect(await body.evaluate((element) => element.scrollTop)).toBe(scrolled);
+});
+
+test.describe("on a touch screen", () => {
+  test.use({ hasTouch: true });
+
+  /** Drags a finger across the screen through Chromium's touch input. */
+  async function drag(page: Page, from: { x: number; y: number }, to: { x: number; y: number }, steps = 12) {
+    const client = await page.context().newCDPSession(page);
+    await client.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [from] });
+    for (let step = 1; step <= steps; step++) {
+      const x = from.x + ((to.x - from.x) * step) / steps;
+      const y = from.y + ((to.y - from.y) * step) / steps;
+      await client.send("Input.dispatchTouchEvent", { type: "touchMove", touchPoints: [{ x, y }] });
+    }
+    await client.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
+    await client.detach();
+  }
+
+  test("a drag from the left edge goes back, and a short one springs back", async ({ page }) => {
+    await launch(page);
+    await page.getByRole("button", { name: "Settings" }).click();
+    await topSheet(page).getByRole("button", { name: /^Pantry staples/ }).click();
+    const staples = topSheet(page).getByRole("heading", { name: "Pantry staples" });
+    await expect(staples).toBeVisible();
+    // Wait for the push to settle before touching.
+    await expect(topSheet(page).locator(".nav-stack[data-nav-busy]")).toHaveCount(0);
+
+    await drag(page, { x: 4, y: 500 }, { x: 80, y: 504 });
+    await expect(topSheet(page).locator(".nav-stack[data-nav-busy]")).toHaveCount(0);
+    await expect(staples).toBeVisible();
+
+    await drag(page, { x: 4, y: 500 }, { x: 320, y: 510 });
+    await expect(topSheet(page).getByRole("heading", { name: "Settings" })).toBeVisible();
+    await expect(staples).toHaveCount(0);
+    // The page underneath is back at rest.
+    await expect(topSheet(page).locator(".nav-page")).toHaveCount(1);
+    await expect(topSheet(page).locator(".nav-page .sheet-body")).toHaveAttribute("style", /^$|transform: none/);
+  });
+});

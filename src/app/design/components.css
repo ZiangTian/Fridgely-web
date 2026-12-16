@@ -1839,3 +1839,144 @@ dialog.sheet::backdrop {
     opacity: 0;
   }
 }
+
+/* MARK: Navigation */
+
+/* Pages pushed inside a sheet slide in from the right like a navigation controller's:
+   no overshoot, quick to leave and slow to settle. The page below drifts left under a
+   light dim, and a soft shadow runs down the edge of the page coming in. */
+:root {
+  --nav-duration: 0.5s;
+  --nav-ease: cubic-bezier(0.32, 0.72, 0, 1);
+  --nav-settle-ease: cubic-bezier(0.25, 0.8, 0.25, 1);
+  --nav-fade-duration: 0.2s;
+  --nav-dim: rgba(20, 22, 18, 0.1);
+  --nav-edge-shadow: rgba(40, 36, 20, 0.12);
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --nav-dim: rgba(0, 0, 0, 0.32);
+    --nav-edge-shadow: rgba(0, 0, 0, 0.45);
+  }
+}
+
+/* With more contrast, the edge of the page coming in reads clearly. */
+@media (prefers-contrast: more) {
+  :root {
+    --nav-edge-shadow: rgba(40, 36, 20, 0.3);
+  }
+}
+
+@media (prefers-color-scheme: dark) and (prefers-contrast: more) {
+  :root {
+    --nav-edge-shadow: rgba(0, 0, 0, 0.7);
+  }
+}
+
+.nav-stack {
+  position: relative;
+  flex: 1 1 auto;
+  min-height: 0;
+  display: grid;
+  grid-template: minmax(0, 1fr) / minmax(0, 1fr);
+  overflow: clip;
+  isolation: isolate;
+}
+
+.nav-stack[data-nav-busy] {
+  pointer-events: none;
+}
+
+/* Every page sits in the same cell; the ones underneath stay laid out (and scrolled) but
+   out of sight until a transition needs them. */
+.nav-page {
+  grid-area: 1 / 1;
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+}
+
+.nav-page[data-covered] {
+  visibility: hidden;
+}
+
+/* Sideways drags on a page that can go back belong to the edge swipe, not the browser. */
+.nav-page[data-nav-back],
+.nav-page[data-nav-back] .sheet-body {
+  touch-action: pan-y pinch-zoom;
+}
+
+.nav-backdrop,
+.nav-dim {
+  position: absolute;
+  inset: 0;
+  display: none;
+  pointer-events: none;
+}
+
+/* While moving, the incoming page's content slides over the page below on an opaque
+   backdrop; both bars stay above it all so their titles and buttons crossfade. */
+.nav-page[data-nav-moving] > * {
+  will-change: transform;
+}
+
+.nav-page[data-nav-moving="below"] > .nav-dim {
+  display: block;
+  z-index: 1;
+  background: var(--nav-dim);
+  opacity: 0;
+}
+
+.nav-page[data-nav-moving="top"] > .nav-backdrop {
+  display: block;
+  z-index: 2;
+  background: var(--canvas);
+  box-shadow: -1px 0 14px var(--nav-edge-shadow);
+}
+
+.nav-page[data-nav-moving="top"] > :not(.nav-backdrop) {
+  z-index: 3;
+}
+
+.nav-page[data-nav-moving] > .sheet-bar {
+  z-index: 4;
+  will-change: opacity;
+}
+
+/* Focus lands on a page's title so it's announced; it isn't a control, so no ring. */
+.nav-page .sheet-title:focus {
+  outline: none;
+}
+
+/* Back button: a heavier chevron, then the previous page's title. */
+.back-button {
+  position: relative;
+  min-width: 0;
+  max-width: calc(100% + 8px);
+  gap: 3px;
+}
+
+.back-button-chevron {
+  flex: none;
+  stroke-width: 2.3;
+  margin-left: -2px;
+}
+
+.back-button-label {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* The full title, measured off-screen to know whether it fits. */
+.back-button-measure {
+  position: absolute;
+  top: 0;
+  left: 0;
+  white-space: nowrap;
+  visibility: hidden;
+  pointer-events: none;
+}

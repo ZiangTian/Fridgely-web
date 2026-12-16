@@ -13,6 +13,7 @@ import { useApp } from "../../AppContext";
 import { Copy } from "../../design/copy";
 import { DishTile, FoodEmoji } from "../../design/food";
 import { Icon, type IconName } from "../../design/Icon";
+import { NavigationStack } from "../../design/nav";
 import { ActionRow, BarButton, Button, EmptyState, LabeledRow, Row, Section, Sheet, SheetBar, SheetBody, Stepper } from "../../design/ui";
 import { idFromCandidateID, snapshot, sortByExpiry } from "../../model/helpers";
 import type { Removal, ShoppingChange } from "../../model/kitchenActions";
@@ -60,10 +61,17 @@ export function RecipeDetailSheet({ recipeID, mode, onClose }: { recipeID: strin
             <EmptyState icon="book" title="This recipe is gone" />
           </SheetBody>
         </>
-      ) : editing ? (
-        <RecipeEditor recipe={saved} draft={null} onDone={() => setEditing(false)} onBack={() => setEditing(false)} onDelete={deleteRecipe} />
       ) : (
-        <RecipeChecklist match={match} mode={mode} onEdit={() => setEditing(true)} onClose={onClose} />
+        <NavigationStack
+          pages={[
+            { id: "checklist", content: <RecipeChecklist match={match} mode={mode} onEdit={() => setEditing(true)} onClose={onClose} /> },
+            editing && {
+              id: "edit",
+              content: <RecipeEditor recipe={saved} draft={null} onDone={() => setEditing(false)} onDelete={deleteRecipe} />,
+              onBack: () => setEditing(false),
+            },
+          ]}
+        />
       )}
     </Sheet>
   );

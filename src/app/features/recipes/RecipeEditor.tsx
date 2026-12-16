@@ -3,6 +3,7 @@ import { AssistantRecipeFormat, CuisineCases, type Cuisine } from "../../../core
 import { useApp } from "../../AppContext";
 import { Copy, formatNumber } from "../../design/copy";
 import { DishTile } from "../../design/food";
+import { useNavigationPage } from "../../design/nav";
 import { ActionRow, BackButton, BarButton, ConfirmSheet, FieldRow, LabeledRow, Section, SelectMenu, Sheet, SheetBar, SheetBody, Stepper, ToggleRow } from "../../design/ui";
 import { linkFrom } from "../../model/helpers";
 import { makeSavedRecipe, type SavedRecipe } from "../../model/store";
@@ -24,25 +25,24 @@ const formatProtein = (value: number) => formatNumber(value, 1);
 
 /**
  * Create, check or edit a recipe: title, how many it serves, cuisine, small meal, one
- * ingredient per line, and an optional link to the steps. Shown as a page inside a sheet.
+ * ingredient per line, and an optional link to the steps. Shown as a page inside a sheet;
+ * pushed onto another page, it has a back button instead of Cancel.
  */
 export function RecipeEditor({
   recipe,
   draft,
   onDone,
-  onBack,
   onDelete,
 }: {
   recipe: SavedRecipe | null;
   draft: RecipeDraft | null;
   /** Called after saving, or on Cancel for a new recipe. */
   onDone: () => void;
-  /** Shows a back button instead of Cancel. */
-  onBack?: () => void;
   /** Offered when editing an existing recipe. */
   onDelete?: () => void;
 }) {
   const { store, toaster } = useApp();
+  const canGoBack = useNavigationPage()?.backTitle != null;
   const [title, setTitle] = useState(() => recipe?.title ?? draft?.title ?? "");
   const [servings, setServings] = useState(() => recipe?.servings ?? Math.min(Math.max(draft?.servings ?? 2, 1), 24));
   const [cuisine, setCuisine] = useState<Cuisine>(() => recipe?.cuisine ?? draft?.cuisine ?? "other");
@@ -113,7 +113,7 @@ export function RecipeEditor({
     <>
       <SheetBar
         title={navigationTitle}
-        leading={onBack ? <BackButton onClick={onBack} /> : !recipe ? <BarButton onClick={onDone}>Cancel</BarButton> : null}
+        leading={canGoBack ? <BackButton /> : !recipe ? <BarButton onClick={onDone}>Cancel</BarButton> : null}
         trailing={
           <BarButton strong onClick={save} disabled={!canSave}>
             Save

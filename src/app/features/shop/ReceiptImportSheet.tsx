@@ -4,6 +4,7 @@ import { useApp } from "../../AppContext";
 import { Copy, formatNumber } from "../../design/copy";
 import { FoodEmoji } from "../../design/food";
 import { Icon } from "../../design/Icon";
+import { NavigationStack } from "../../design/nav";
 import { ActionRow, BackButton, BarButton, Button, FieldRow, LabeledRow, Section, Sheet, SheetBar, SheetBody, SheetFooter } from "../../design/ui";
 import { AssistantButtons, canReadClipboard } from "../recipes/AssistantButtons";
 
@@ -53,50 +54,55 @@ export function ReceiptImportSheet({ onClose }: { onClose: () => void }) {
     }
   };
 
+  const pastePage = (
+    <>
+      <SheetBar title="Add from a receipt" leading={<BarButton onClick={onClose}>Cancel</BarButton>} />
+      <SheetBody>
+        <Section header="Send your receipt to an assistant" footer={Copy.receiptPromptHint(list.length)}>
+          <AssistantButtons prompt={() => ReceiptFormat.prompt(snapshotList())} />
+        </Section>
+
+        <Section header="Paste the reply" footer="You'll see what goes into the kitchen and what comes off your list before anything changes.">
+          <FieldRow
+            label="Paste the reply here"
+            multiline
+            mono
+            rows={8}
+            value={reply}
+            onChange={(text) => {
+              setReply(text);
+              setUnreadable(false);
+            }}
+            placeholder="Paste the reply here"
+            autoCapitalize="none"
+          />
+          {canReadClipboard ? (
+            <ActionRow icon="paste" onClick={paste}>
+              Paste
+            </ActionRow>
+          ) : null}
+          <ActionRow icon="docSearch" onClick={read} disabled={reply.trim() === ""}>
+            Read the receipt
+          </ActionRow>
+          {unreadable ? (
+            <div className="row warning-text inline-label" role="alert">
+              <Icon name="warning" size={18} />
+              <span>That doesn't look like the receipt format. Copy the whole reply, from FRIDGELY RECEIPT to END.</span>
+            </div>
+          ) : null}
+        </Section>
+      </SheetBody>
+    </>
+  );
+
   return (
     <Sheet label="Add from a receipt" onClose={onClose}>
-      {review ? (
-        <ReceiptReviewPage review={review} onBack={() => setReview(null)} onDone={onClose} />
-      ) : (
-        <>
-          <SheetBar title="Add from a receipt" leading={<BarButton onClick={onClose}>Cancel</BarButton>} />
-          <SheetBody>
-            <Section header="Send your receipt to an assistant" footer={Copy.receiptPromptHint(list.length)}>
-              <AssistantButtons prompt={() => ReceiptFormat.prompt(snapshotList())} />
-            </Section>
-
-            <Section header="Paste the reply" footer="You'll see what goes into the kitchen and what comes off your list before anything changes.">
-              <FieldRow
-                label="Paste the reply here"
-                multiline
-                mono
-                rows={8}
-                value={reply}
-                onChange={(text) => {
-                  setReply(text);
-                  setUnreadable(false);
-                }}
-                placeholder="Paste the reply here"
-                autoCapitalize="none"
-              />
-              {canReadClipboard ? (
-                <ActionRow icon="paste" onClick={paste}>
-                  Paste
-                </ActionRow>
-              ) : null}
-              <ActionRow icon="docSearch" onClick={read} disabled={reply.trim() === ""}>
-                Read the receipt
-              </ActionRow>
-              {unreadable ? (
-                <div className="row warning-text inline-label" role="alert">
-                  <Icon name="warning" size={18} />
-                  <span>That doesn't look like the receipt format. Copy the whole reply, from FRIDGELY RECEIPT to END.</span>
-                </div>
-              ) : null}
-            </Section>
-          </SheetBody>
-        </>
-      )}
+      <NavigationStack
+        pages={[
+          { id: "paste", content: pastePage },
+          review && { id: "review", content: <ReceiptReviewPage review={review} onDone={onClose} />, onBack: () => setReview(null) },
+        ]}
+      />
     </Sheet>
   );
 }
@@ -105,7 +111,7 @@ export function ReceiptImportSheet({ onClose }: { onClose: () => void }) {
  * What the receipt means: foods for the kitchen (from the list, or extra) and what's left
  * on the list. Every line can be left out before putting things away.
  */
-function ReceiptReviewPage({ review, onBack, onDone }: { review: ReceiptReview; onBack: () => void; onDone: () => void }) {
+function ReceiptReviewPage({ review, onDone }: { review: ReceiptReview; onDone: () => void }) {
   const { actions, store, toaster } = useApp();
   const [excluded, setExcluded] = useState<Set<number>>(() => new Set());
 
@@ -191,7 +197,7 @@ function ReceiptReviewPage({ review, onBack, onDone }: { review: ReceiptReview; 
 
   return (
     <>
-      <SheetBar title="Check the receipt" leading={<BackButton onClick={onBack} />} />
+      <SheetBar title="Check the receipt" leading={<BackButton />} />
       <SheetBody>
         {fromList.length > 0 ? <Section header="From your list">{fromList.map(row)}</Section> : null}
         {extra.length > 0 ? (

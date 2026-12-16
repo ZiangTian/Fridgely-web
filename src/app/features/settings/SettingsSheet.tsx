@@ -2,6 +2,7 @@ import { useState } from "react";
 import { useApp } from "../../AppContext";
 import { Copy, formatNumber } from "../../design/copy";
 import { Icon } from "../../design/Icon";
+import { NavigationStack } from "../../design/nav";
 import { ActionRow, BackButton, BarButton, ConfirmSheet, EmptyState, FieldRow, Row, Section, Sheet, SheetBar, SheetBody, SwipeRow } from "../../design/ui";
 import { KitchenActions } from "../../model/kitchenActions";
 import { RecipeSeeder, insertSampleData } from "../../model/seeding";
@@ -14,11 +15,16 @@ type Page = "main" | "staples" | "summary";
 /** Everything used rarely, behind one button. Short on purpose. */
 export function SettingsSheet({ onClose }: { onClose: () => void }) {
   const [page, setPage] = useState<Page>("main");
+  const back = () => setPage("main");
   return (
     <Sheet label="Settings" onClose={onClose}>
-      {page === "main" ? <SettingsMain onClose={onClose} onOpen={setPage} /> : null}
-      {page === "staples" ? <StaplesEditor onBack={() => setPage("main")} /> : null}
-      {page === "summary" ? <KitchenSummary onBack={() => setPage("main")} /> : null}
+      <NavigationStack
+        pages={[
+          { id: "main", content: <SettingsMain onClose={onClose} onOpen={setPage} /> },
+          page === "staples" && { id: "staples", content: <StaplesEditor />, onBack: back },
+          page === "summary" && { id: "summary", content: <KitchenSummary />, onBack: back },
+        ]}
+      />
     </Sheet>
   );
 }
@@ -128,7 +134,7 @@ function downloadCSV(items: FoodItem[], now: Date) {
 }
 
 /** Staples are assumed to be in every kitchen, so recipes never list them as missing. */
-function StaplesEditor({ onBack }: { onBack: () => void }) {
+function StaplesEditor() {
   const { preferences } = useApp();
   const [newStaple, setNewStaple] = useState("");
 
@@ -147,7 +153,7 @@ function StaplesEditor({ onBack }: { onBack: () => void }) {
 
   return (
     <>
-      <SheetBar title="Pantry staples" leading={<BackButton onClick={onBack} label="Settings" />} />
+      <SheetBar title="Pantry staples" leading={<BackButton />} />
       <SheetBody>
         <Section footer="Things you always have, like salt or oil. Swipe left to remove one.">
           {preferences.staples.map((staple) => (
@@ -201,7 +207,7 @@ function weekStart(date: Date): Date {
 }
 
 /** A quiet look at what got used and what got tossed. Information, never a score. */
-function KitchenSummary({ onBack }: { onBack: () => void }) {
+function KitchenSummary() {
   const { data, now } = useApp();
   const cutoff = now.getTime() - 56 * 86_400_000;
   const recent = data.usageEvents.filter((event) => event.date.getTime() > cutoff);
@@ -210,7 +216,7 @@ function KitchenSummary({ onBack }: { onBack: () => void }) {
 
   return (
     <>
-      <SheetBar title="Used and tossed" leading={<BackButton onClick={onBack} label="Settings" />} />
+      <SheetBar title="Used and tossed" leading={<BackButton />} />
       <SheetBody>
         {recent.length === 0 ? (
           <EmptyState icon="chart" title="Nothing yet" description="When you mark food as used or tossed, a simple summary appears here." />
