@@ -62,9 +62,9 @@ export function FoodActions({
     toaster.show(`${item.name} removed`, "trash", () => actions.undo(removal));
   };
 
-  const leading: SwipeAction[] = [{ label: "Used it", icon: "checkCircleOutline", tint: "var(--swipe-used)", onAction: use }];
+  const leading: SwipeAction[] = [{ label: "Used it", icon: "checkCircleOutline", tint: "var(--swipe-used)", onAction: use, removes: true }];
   const trailing: SwipeAction[] = [
-    { label: "Tossed", icon: "trash", tint: "var(--swipe-toss)", onAction: toss },
+    { label: "Tossed", icon: "trash", tint: "var(--swipe-toss)", onAction: toss, removes: true },
     { label: "Edit", icon: "pencil", tint: "var(--swipe-edit)", onAction: onEdit },
   ];
   const menu: MenuItem[] = [

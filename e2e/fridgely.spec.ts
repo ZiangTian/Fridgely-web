@@ -292,3 +292,70 @@ test("the large title moves into the toolbar once it scrolls away", async ({ pag
   await page.mouse.wheel(0, -2000);
   await expect(toolbar).not.toHaveClass(/is-collapsed/);
 });
+
+/** The swipe actions behind a food's row. */
+const actionsOf = (page: Page, name: RegExp) => page.locator(".swipe-row", { has: page.getByRole("button", { name }) }).locator(".swipe-action");
+
+test("only one row stays open at a time, and a tap elsewhere closes it", async ({ page }) => {
+  await launch(page, { tab: "fridge" });
+  await swipe(page, page.getByRole("button", { name: /^Mushroom/ }), -100);
+  await expect(actionsOf(page, /^Mushroom/).filter({ hasText: "Edit" })).toBeVisible();
+  await swipe(page, page.getByRole("button", { name: /^Milk/ }), -100);
+  await expect(actionsOf(page, /^Milk/).filter({ hasText: "Edit" })).toBeVisible();
+  await expect(actionsOf(page, /^Mushroom/).filter({ hasText: "Edit" })).toBeHidden();
+  await page.getByRole("heading", { level: 1 }).click();
+  await expect(actionsOf(page, /^Milk/).filter({ hasText: "Edit" })).toBeHidden();
+});
+
+test("with a row open, tapping another row only closes it; tapping an action runs it", async ({ page }) => {
+  await launch(page, { tab: "fridge" });
+  await swipe(page, page.getByRole("button", { name: /^Mushroom/ }), -100);
+  await page.getByRole("button", { name: /^Feta/ }).click();
+  await expect(page.locator("dialog[open]")).toHaveCount(0);
+  await expect(actionsOf(page, /^Mushroom/).filter({ hasText: "Edit" })).toBeHidden();
+  await swipe(page, page.getByRole("button", { name: /^Mushroom/ }), -100);
+  await actionsOf(page, /^Mushroom/).filter({ hasText: "Edit" }).click();
+  await expect(topSheet(page)).toHaveAttribute("aria-label", "Mushroom");
+});
+
+test("ticking a shopping item fills its circle at once, then moves it to the cart", async ({ page }) => {
+  await launch(page, { tab: "shop" });
+  const lemons = page.getByRole("checkbox", { name: "Lemons" });
+  await lemons.click();
+  await expect(lemons).toHaveAttribute("aria-checked", "true");
+  await expect(page.locator(".section", { hasText: "In the cart" }).getByRole("checkbox", { name: "Lemons" })).toBeVisible();
+  // A second tap while it settles takes the tick back, and it stays where it is.
+  const lemonsInCart = page.locator(".section", { hasText: "In the cart" }).getByRole("checkbox", { name: "Lemons" });
+  await lemonsInCart.dblclick();
+  await page.waitForTimeout(800);
+  await expect(lemonsInCart).toHaveAttribute("aria-checked", "true");
+});
+
+test.describe("with a finger", () => {
+  test.use({ hasTouch: true });
+
+  /** Holds a finger on a point for a while, then lifts it. */
+  async function longPress(page: Page, target: Locator) {
+    const box = await target.boundingBox();
+    if (!box) throw new Error("not visible");
+    const cdp = await page.context().newCDPSession(page);
+    await cdp.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [{ x: box.x + 80, y: box.y + box.height / 2 }] });
+    await page.waitForTimeout(800);
+    await cdp.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
+  }
+
+  test("a long press lifts the row with its menu, and a tap outside puts it back", async ({ page }) => {
+    await launch(page, { tab: "fridge" });
+    const row = page.getByRole("button", { name: /^Mushroom/ });
+    await longPress(page, row);
+    const menu = page.locator(".context-menu");
+    await expect(menu.getByRole("menuitem", { name: "Tossed" })).toBeVisible();
+    await expect(row).toBeHidden();
+    await page.locator(".context-backdrop").click({ position: { x: 20, y: 20 } });
+    await expect(menu).toHaveCount(0);
+    await expect(row).toBeVisible();
+    await longPress(page, row);
+    await menu.getByRole("menuitem", { name: "Tossed" }).click();
+    await expect(page.getByRole("status")).toHaveText(/Mushroom removed/);
+  });
+});

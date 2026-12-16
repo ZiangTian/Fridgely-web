@@ -1,4 +1,4 @@
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { ItemUnitCases, ShoppingAdvisor, type InventoryItem, type ShoppingRequest } from "../../../core";
 import { useApp } from "../../AppContext";
 import { Copy, formatNumber } from "../../design/copy";
@@ -214,28 +214,73 @@ export function ShopView() {
   );
 }
 
-/** A list row: a check circle to mark it bought, and the rest opens its details. */
+/** How long a tick shows in place before the item moves to the cart (or back). */
+const CHECK_SETTLE_MS = 550;
+
+/**
+ * A list row: a check circle to mark it bought, and the rest opens its details. Ticking
+ * plays out in place first, as in Reminders: the circle fills, the check draws in and the
+ * name dims, then the item moves. A second tap before then takes it back.
+ */
 function ShoppingRow({ item, hint, onToggle, onEdit }: { item: ShoppingItem; hint: Hint | null; onToggle: () => void; onEdit: () => void }) {
+  const [pending, setPending] = useState<boolean | null>(null);
+  const timer = useRef<number | null>(null);
+  const toggleRef = useRef(onToggle);
+  toggleRef.current = onToggle;
+  const checked = pending ?? item.isChecked;
+
+  // Leaving with a tick still settling keeps it.
+  useEffect(
+    () => () => {
+      if (timer.current === null) return;
+      window.clearTimeout(timer.current);
+      timer.current = null;
+      toggleRef.current();
+    },
+    [],
+  );
+
+  const toggle = () => {
+    if (timer.current !== null) {
+      window.clearTimeout(timer.current);
+      timer.current = null;
+      setPending(null);
+      return;
+    }
+    setPending(!item.isChecked);
+    navigator.vibrate?.(8);
+    timer.current = window.setTimeout(() => {
+      timer.current = null;
+      toggleRef.current();
+      setPending(null);
+    }, CHECK_SETTLE_MS);
+  };
+
   return (
-    <div className="row shopping-row">
+    <div className="row shopping-row" data-press="">
       <button
         type="button"
-        className={item.isChecked ? "check-button is-checked" : "check-button"}
-        onClick={onToggle}
+        className={checked ? "check-button is-checked" : "check-button"}
+        onClick={toggle}
         role="checkbox"
-        aria-checked={item.isChecked}
+        aria-checked={checked}
         aria-label={item.name}
-        title={item.isChecked ? "Mark as not bought" : "Mark as bought"}
+        title={checked ? "Mark as not bought" : "Mark as bought"}
+        data-press-ignore=""
       >
-        <Icon name={item.isChecked ? "checkCircle" : "circle"} size={26} />
+        <svg className="check-mark" width={26} height={26} viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+          <circle className="check-ring" cx="12" cy="12" r="9" />
+          <circle className="check-fill" cx="12" cy="12" r="10" />
+          <path className="check-tick" d="m7.8 12.3 2.8 2.8 5.6-6" pathLength={1} />
+        </svg>
       </button>
       <button type="button" className="shopping-main" onClick={onEdit} aria-label={`${item.name}. Edit how much and notes`}>
         <span className="row-main">
-          <span className={item.isChecked ? "row-title is-done" : "row-title"}>{item.name}</span>
+          <span className={checked ? "row-title is-done" : "row-title"}>{item.name}</span>
           {item.note !== "" ? <span className="row-caption">{item.note}</span> : null}
           {hint ? <span className={hint.isWarning ? "row-caption warning-text" : "row-caption"}>{hint.text}</span> : null}
         </span>
-        {item.quantity > 0 ? <span className={item.isChecked ? "shopping-amount is-done" : "shopping-amount"}>{Copy.amount(item.quantity, item.unit)}</span> : null}
+        {item.quantity > 0 ? <span className={checked ? "shopping-amount is-done" : "shopping-amount"}>{Copy.amount(item.quantity, item.unit)}</span> : null}
       </button>
     </div>
   );

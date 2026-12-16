@@ -418,6 +418,77 @@ export function SentenceHeader({ title, subtitle }: { title: string; subtitle?: 
   );
 }
 
+// MARK: - Press highlight
+
+/** Anything that lights up grey while pressed: row buttons, and rows marked with data-press. */
+const PRESSABLE = ".row-button, [data-press]";
+let pressHighlightInstalled = false;
+let endPress: (flash: boolean) => void = () => {};
+
+/**
+ * Rows flash the grey selection highlight while a finger is on them, as in a native list.
+ * A touch waits a moment first, so one that turns into a scroll or a swipe never lights
+ * up; a quick tap still flashes on release. One set of listeners serves every row.
+ */
+function installPressHighlight() {
+  if (pressHighlightInstalled || typeof document === "undefined") return;
+  pressHighlightInstalled = true;
+  let track: { element: HTMLElement; pointer: number; x: number; y: number; timer: number } | null = null;
+
+  endPress = (flash) => {
+    if (!track) return;
+    const { element, timer } = track;
+    track = null;
+    if (timer && flash) {
+      window.clearTimeout(timer);
+      element.classList.add("is-pressed");
+      window.setTimeout(() => element.classList.remove("is-pressed"), 90);
+      return;
+    }
+    window.clearTimeout(timer);
+    element.classList.remove("is-pressed");
+  };
+
+  document.addEventListener(
+    "pointerdown",
+    (event) => {
+      endPress(false);
+      if (event.button !== 0 || !event.isPrimary) return;
+      const target = event.target instanceof Element ? event.target : null;
+      if (!target || target.closest("[data-press-ignore]")) return;
+      const element = target.closest<HTMLElement>(PRESSABLE);
+      if (!element || element.matches(":disabled")) return;
+      const timer =
+        event.pointerType === "mouse"
+          ? 0
+          : window.setTimeout(() => {
+              if (track?.element !== element) return;
+              track.timer = 0;
+              element.classList.add("is-pressed");
+            }, 80);
+      if (event.pointerType === "mouse") element.classList.add("is-pressed");
+      track = { element, pointer: event.pointerId, x: event.clientX, y: event.clientY, timer };
+    },
+    true,
+  );
+  document.addEventListener(
+    "pointermove",
+    (event) => {
+      if (track && event.pointerId === track.pointer && Math.hypot(event.clientX - track.x, event.clientY - track.y) > 10) endPress(false);
+    },
+    true,
+  );
+  document.addEventListener("pointerup", (event) => track?.pointer === event.pointerId && endPress(true), true);
+  document.addEventListener("pointercancel", () => endPress(false), true);
+  document.addEventListener("scroll", () => endPress(false), { capture: true, passive: true });
+}
+
+function usePressHighlight() {
+  useEffect(installPressHighlight, []);
+}
+
+// MARK: - Rows
+
 /** One row in a section. With `onClick` it's a button. */
 export function Row({
   children,
@@ -434,6 +505,7 @@ export function Row({
   chevron?: boolean;
   disabled?: boolean;
 }) {
+  usePressHighlight();
   if (onClick) {
     return (
       <button type="button" className={cx("row", "row-button", className)} onClick={onClick} aria-label={label} disabled={disabled}>
@@ -461,6 +533,7 @@ export function ActionRow({
   disabled?: boolean;
   trailing?: ReactNode;
 }) {
+  usePressHighlight();
   return (
     <button type="button" className={cx("row", "row-button", "action-row", destructive && "is-destructive")} onClick={onClick} disabled={disabled}>
       {icon ? <Icon name={icon} size={20} /> : null}
@@ -493,6 +566,11 @@ export interface SwipeAction {
   icon: IconName;
   tint: string;
   onAction: () => void;
+  /**
+   * The action takes the row away (used up, tossed, deleted), so a tap on it plays the
+   * same exit as a full swipe. Red actions count as removing unless this says otherwise.
+   */
+  removes?: boolean;
 }
 
 export interface MenuItem {
@@ -508,12 +586,356 @@ export interface MenuItem {
   disabled?: boolean;
 }
 
-const OPEN_WIDTH = 82;
+type Side = "leading" | "trailing";
+
+/** The width of one action button while the row is open. */
+const ACTION_WIDTH = 78;
+
+const prefersReducedMotion = () => typeof window !== "undefined" && window.matchMedia?.("(prefers-reduced-motion: reduce)").matches === true;
+
+/** The give of a scroll view pulled past its end: the further it goes, the less it moves. */
+function rubberBand(overshoot: number, dimension: number) {
+  return (1 - 1 / ((overshoot * 0.55) / dimension + 1)) * dimension;
+}
+
+interface Spring {
+  value: number;
+  velocity: number;
+  target: number;
+}
+
+/** Moves a damped spring on by `dt` seconds. Returns true once it has come to rest. */
+function stepSpring(spring: Spring, dt: number, response: number, damping: number, precision: number) {
+  const omega = (2 * Math.PI) / response;
+  let remaining = dt;
+  while (remaining > 0) {
+    const step = Math.min(remaining, 1 / 240);
+    const acceleration = -omega * omega * (spring.value - spring.target) - 2 * damping * omega * spring.velocity;
+    spring.velocity += acceleration * step;
+    spring.value += spring.velocity * step;
+    remaining -= step;
+  }
+  if (Math.abs(spring.value - spring.target) < precision && Math.abs(spring.velocity) < precision * 20) {
+    spring.value = spring.target;
+    spring.velocity = 0;
+    return true;
+  }
+  return false;
+}
+
+/** The finger's speed over its last few moves, in pixels a second. */
+function releaseVelocity(samples: { time: number; x: number }[]) {
+  const last = samples[samples.length - 1];
+  const first = samples.find((sample) => last.time - sample.time <= 100) ?? last;
+  const elapsed = (last.time - first.time) / 1000;
+  if (elapsed <= 0) return 0;
+  return Math.max(-3000, Math.min(3000, (last.x - first.x) / elapsed));
+}
+
+/** After a tap that only closed an open row, the click it makes does nothing else. */
+function swallowNextClick() {
+  const onClick = (event: MouseEvent) => {
+    event.preventDefault();
+    event.stopPropagation();
+    stop();
+  };
+  const stop = () => document.removeEventListener("click", onClick, true);
+  document.addEventListener("click", onClick, true);
+  window.setTimeout(stop, 700);
+}
+
+/** The row whose actions are showing. Only one is open at a time. */
+let openSwipeRow: SwipeMotion | null = null;
+
+interface SwipeConfig {
+  leading: SwipeAction[];
+  trailing: SwipeAction[];
+  fullSwipe: boolean;
+}
 
 /**
- * A row with swipe actions, like the native list: drag right for the leading action,
- * left for the trailing ones; a long drag runs the first one. Right-click, a long press
- * or the context-menu key opens the same actions as a menu.
+ * The physics of one swipe row, outside React so a drag can follow the finger every frame:
+ * where the row sits, how far the first action has grown over the others, and springs
+ * that carry both to rest.
+ */
+class SwipeMotion {
+  x: Spring = { value: 0, velocity: 0, target: 0 };
+  expand: Spring = { value: 0, velocity: 0, target: 0 };
+  /** The side whose actions are open, or null when the row is closed or moving freely. */
+  side: Side | null = null;
+  dragging = false;
+  committing = false;
+  container: HTMLDivElement | null = null;
+  content: HTMLDivElement | null = null;
+  panes: Record<Side, HTMLDivElement | null> = { leading: null, trailing: null };
+  private spring = { response: 0.42, damping: 0.86 };
+  private frame = 0;
+  private lastTime = 0;
+  private listening = false;
+
+  constructor(private config: () => SwipeConfig) {}
+
+  width() {
+    return this.container?.offsetWidth || 360;
+  }
+
+  openWidth(side: Side) {
+    return ACTION_WIDTH * this.config()[side].length;
+  }
+
+  /** Where a full swipe takes over: well past the buttons, and over half the row. */
+  private threshold(side: Side) {
+    return Math.max(this.openWidth(side) + 48, this.width() * 0.55);
+  }
+
+  /** Writes the current position to the row and lays out the action buttons behind it. */
+  render() {
+    const x = this.x.value;
+    if (this.content) this.content.style.transform = Math.abs(x) < 0.01 ? "" : `translateX(${x}px)`;
+    this.layout("leading", Math.max(0, x));
+    this.layout("trailing", Math.max(0, -x));
+  }
+
+  /**
+   * Buttons share the revealed width; past their natural size, each label stays next to
+   * the row. During a full swipe the first button grows over the others to fill it.
+   */
+  private layout(side: Side, width: number) {
+    const pane = this.panes[side];
+    if (!pane) return;
+    if (width < 0.5) {
+      pane.style.visibility = "hidden";
+      return;
+    }
+    pane.style.visibility = "visible";
+    pane.style.width = `${width}px`;
+    const buttons = pane.children;
+    const share = width / buttons.length;
+    for (let index = 0; index < buttons.length; index++) {
+      const button = buttons[index] as HTMLElement;
+      const size = index === 0 ? share + (width - share) * this.expand.value : share;
+      button.style.width = `${size}px`;
+      button.style[side === "leading" ? "left" : "right"] = `${index * share}px`;
+      const label = button.firstElementChild as HTMLElement | null;
+      if (!label) continue;
+      const offset = size > ACTION_WIDTH ? (side === "leading" ? size - ACTION_WIDTH : 0) : (size - ACTION_WIDTH) / 2;
+      label.style.transform = `translateX(${offset}px)`;
+      label.style.opacity = String(Math.min(1, Math.max(0, (size - 20) / 28)));
+    }
+  }
+
+  private tick = (time: number) => {
+    const dt = this.lastTime ? Math.min(0.05, (time - this.lastTime) / 1000) : 1 / 60;
+    this.lastTime = time;
+    let resting = true;
+    if (!this.dragging) {
+      const before = this.x.value;
+      resting = stepSpring(this.x, dt, this.spring.response, this.spring.damping, 0.3);
+      // Closing never swings through to the other side's actions.
+      if (this.x.target === 0 && before !== 0 && Math.sign(this.x.value) !== Math.sign(before)) {
+        this.x.value = 0;
+        this.x.velocity = 0;
+        resting = true;
+      }
+    }
+    resting = stepSpring(this.expand, dt, 0.34, 0.78, 0.002) && resting;
+    this.render();
+    if (resting) {
+      this.frame = 0;
+      this.lastTime = 0;
+    } else {
+      this.frame = requestAnimationFrame(this.tick);
+    }
+  };
+
+  private animate() {
+    if (prefersReducedMotion()) {
+      cancelAnimationFrame(this.frame);
+      this.frame = 0;
+      if (!this.dragging) this.x.value = this.x.target;
+      this.x.velocity = 0;
+      this.expand.value = this.expand.target;
+      this.render();
+      return;
+    }
+    if (!this.frame) {
+      this.lastTime = 0;
+      this.frame = requestAnimationFrame(this.tick);
+    }
+  }
+
+  private moveTo(x: number, velocity: number, spring = { response: 0.42, damping: 0.86 }) {
+    this.spring = spring;
+    this.x.target = x;
+    this.x.velocity = velocity;
+    this.animate();
+  }
+
+  private setExpanded(expanded: boolean) {
+    if ((this.expand.target === 1) === expanded) return;
+    this.expand.target = expanded ? 1 : 0;
+    if (expanded) navigator.vibrate?.(8);
+    this.animate();
+  }
+
+  beginDrag() {
+    if (openSwipeRow && openSwipeRow !== this) openSwipeRow.close();
+    this.dragging = true;
+    this.x.velocity = 0;
+  }
+
+  /** Follows the finger: 1:1 while there's room, then with a rubber band's give. */
+  dragTo(raw: number) {
+    const config = this.config();
+    const side: Side | null = raw > 0 ? "leading" : raw < 0 ? "trailing" : null;
+    let x = 0;
+    let expanded = false;
+    if (side && config[side].length) {
+      const width = this.width();
+      const distance = Math.abs(raw);
+      const limit = config.fullSwipe ? width : this.openWidth(side);
+      const moved = distance <= limit ? distance : limit + rubberBand(distance - limit, width);
+      x = side === "leading" ? moved : -moved;
+      if (config.fullSwipe) {
+        const threshold = this.threshold(side);
+        expanded = this.expand.target === 1 ? moved > threshold - 16 : moved > threshold;
+      }
+    }
+    this.setExpanded(expanded);
+    this.x.value = x;
+    this.x.target = x;
+    this.render();
+  }
+
+  /** Lets go: a full swipe runs the first action, otherwise the row opens or closes, carried by the fling. */
+  release(velocity: number) {
+    this.dragging = false;
+    const x = this.x.value;
+    const side: Side | null = x > 0.5 ? "leading" : x < -0.5 ? "trailing" : null;
+    if (!side) {
+      this.close();
+      return;
+    }
+    const outward = velocity * (side === "leading" ? 1 : -1);
+    if (this.expand.target === 1 && outward > -300) {
+      this.commit(side, this.config()[side][0], velocity);
+      return;
+    }
+    const projected = Math.abs(x) + outward * 0.15;
+    if (projected > this.openWidth(side) / 2) this.open(side, velocity);
+    else this.close(velocity);
+  }
+
+  open(side: Side, velocity = 0) {
+    if (openSwipeRow && openSwipeRow !== this) openSwipeRow.close();
+    openSwipeRow = this;
+    this.side = side;
+    this.setExpanded(false);
+    this.moveTo((side === "leading" ? 1 : -1) * this.openWidth(side), velocity);
+    this.listen(true);
+  }
+
+  close(velocity = 0) {
+    if (openSwipeRow === this) openSwipeRow = null;
+    this.side = null;
+    this.dragging = false;
+    this.setExpanded(false);
+    this.moveTo(0, velocity);
+    this.listen(false);
+  }
+
+  /** The first action fills the row, the row slides away and closes up, then the action runs. */
+  commit(side: Side, action: SwipeAction, velocity = 0) {
+    if (this.committing) return;
+    this.committing = true;
+    if (openSwipeRow === this) openSwipeRow = null;
+    this.side = null;
+    this.dragging = false;
+    this.listen(false);
+    const finish = () => {
+      action.onAction();
+      // If the action kept the row, it comes back into place.
+      requestAnimationFrame(() => this.reset());
+    };
+    if (prefersReducedMotion()) {
+      finish();
+      return;
+    }
+    const direction = side === "leading" ? 1 : -1;
+    const index = this.config()[side].indexOf(action);
+    if (index === 0) this.setExpanded(true);
+    this.moveTo(direction * this.width(), velocity, { response: 0.3, damping: 1 });
+    window.setTimeout(() => {
+      this.collapse();
+      window.setTimeout(finish, 230);
+    }, 210);
+  }
+
+  private collapse() {
+    const container = this.container;
+    if (!container) return;
+    container.style.height = `${container.offsetHeight}px`;
+    container.getBoundingClientRect();
+    container.style.transition = "height 0.23s cubic-bezier(0.3, 0, 0.2, 1)";
+    container.style.height = "0px";
+  }
+
+  private reset() {
+    cancelAnimationFrame(this.frame);
+    this.frame = 0;
+    this.committing = false;
+    this.x = { value: 0, velocity: 0, target: 0 };
+    this.expand = { value: 0, velocity: 0, target: 0 };
+    if (this.container) {
+      this.container.style.transition = "";
+      this.container.style.height = "";
+    }
+    this.render();
+  }
+
+  dispose() {
+    cancelAnimationFrame(this.frame);
+    this.frame = 0;
+    this.listen(false);
+    if (openSwipeRow === this) openSwipeRow = null;
+  }
+
+  /** A touch anywhere else closes the row; in the list, that touch does nothing more. */
+  private onOutsideDown = (event: PointerEvent) => {
+    const target = event.target as Node;
+    if (this.container?.contains(target)) return;
+    this.close();
+    if (target instanceof Element && target.closest(".section-rows")) swallowNextClick();
+  };
+
+  /** Scrolling what holds the row closes it too. */
+  private onScroll = (event: Event) => {
+    const target = event.target;
+    if (target === document || (target instanceof Node && this.container && target.contains(this.container))) this.close();
+  };
+
+  private listen(on: boolean) {
+    if (on === this.listening) return;
+    this.listening = on;
+    if (on) {
+      document.addEventListener("pointerdown", this.onOutsideDown, true);
+      document.addEventListener("scroll", this.onScroll, { capture: true, passive: true });
+    } else {
+      document.removeEventListener("pointerdown", this.onOutsideDown, true);
+      document.removeEventListener("scroll", this.onScroll, true);
+    }
+  }
+}
+
+type RowMenu = { kind: "point"; x: number; y: number } | { kind: "lift"; source: HTMLElement; x: number; y: number; pointer: number | null; keyboard: boolean };
+
+/**
+ * A row with swipe actions, like the native list: drag right for the leading actions,
+ * left for the trailing ones. The row follows the finger, gives like a rubber band past
+ * its buttons, and a long swipe grows the first action across the row and runs it. A fling
+ * opens or closes it, only one row is open at a time, and a tap elsewhere or a scroll
+ * closes it. A long press lifts the row with its actions in a menu; right-click and the
+ * context-menu key open the same menu.
  */
 export function SwipeRow({
   children,
@@ -528,198 +950,299 @@ export function SwipeRow({
   menu?: MenuItem[];
   fullSwipe?: boolean;
 }) {
-  const [offset, setOffset] = useState(0);
-  const [settled, setSettled] = useState<"none" | "leading" | "trailing">("none");
-  const [dragging, setDragging] = useState(false);
-  const [menuAt, setMenuAt] = useState<{ x: number; y: number } | null>(null);
-  const container = useRef<HTMLDivElement>(null);
-  const drag = useRef<{ x: number; y: number; start: number; active: boolean; pointer: number; moved: boolean } | null>(null);
-  const suppressClick = useRef(false);
-  const pressTimer = useRef<number | null>(null);
+  const latest = useRef({ leading, trailing, menu, fullSwipe });
+  latest.current = { leading, trailing, menu, fullSwipe };
+  const [motion] = useState(() => new SwipeMotion(() => latest.current));
+  const [rowMenu, setRowMenu] = useState<RowMenu | null>(null);
+  const menuOpen = useRef(false);
+  const content = useRef<HTMLDivElement>(null);
+  const gesture = useRef<{
+    pointer: number;
+    x: number;
+    y: number;
+    start: number;
+    active: boolean;
+    moved: boolean;
+    samples: { time: number; x: number }[];
+  } | null>(null);
+  const timers = useRef({ hold: 0, press: 0 });
+  const suppressClickUntil = useRef(0);
+  const lastPointer = useRef({ type: "", button: 0, time: 0 });
+  const returnFocus = useRef<HTMLElement | null>(null);
+  usePressHighlight();
 
-  const width = () => container.current?.offsetWidth ?? 360;
-  const close = useCallback(() => {
-    setOffset(0);
-    setSettled("none");
-  }, []);
+  // Styles written during a gesture survive any re-render.
+  useLayoutEffect(() => motion.render());
+  useEffect(() => () => motion.dispose(), [motion]);
+  useEffect(
+    () => () => {
+      window.clearTimeout(timers.current.hold);
+      window.clearTimeout(timers.current.press);
+    },
+    [],
+  );
 
-  const clearPress = () => {
-    if (pressTimer.current !== null) {
-      window.clearTimeout(pressTimer.current);
-      pressTimer.current = null;
+  const clearTimers = () => {
+    window.clearTimeout(timers.current.hold);
+    window.clearTimeout(timers.current.press);
+    timers.current = { hold: 0, press: 0 };
+    content.current?.classList.remove("is-holding");
+  };
+
+  const run = (side: Side, action: SwipeAction) => {
+    if (action.removes ?? action.tint === "var(--destructive)") {
+      motion.commit(side, action);
+    } else {
+      motion.close();
+      action.onAction();
     }
   };
 
-  const onPointerDown = (event: React.PointerEvent) => {
-    if (event.button !== 0) return;
-    const base = settled === "leading" ? OPEN_WIDTH * leading.length : settled === "trailing" ? -OPEN_WIDTH * trailing.length : 0;
-    drag.current = { x: event.clientX, y: event.clientY, start: base, active: false, pointer: event.pointerId, moved: false };
-    if (event.pointerType !== "mouse" && menu?.length) {
-      const { clientX, clientY } = event;
-      pressTimer.current = window.setTimeout(() => {
-        if (drag.current && !drag.current.moved) {
-          suppressClick.current = true;
-          drag.current = null;
-          setMenuAt({ x: clientX, y: clientY });
-          navigator.vibrate?.(10);
-        }
+  const lift = (at: { x: number; y: number }, pointer: number | null, keyboard: boolean) => {
+    const source = content.current;
+    if (!source || menuOpen.current) return;
+    clearTimers();
+    endPress(false);
+    gesture.current = null;
+    menuOpen.current = true;
+    returnFocus.current = keyboard && document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    if (!keyboard) navigator.vibrate?.(10);
+    setRowMenu({ kind: "lift", source, x: at.x, y: at.y, pointer, keyboard });
+  };
+
+  const closeMenu = (item: MenuItem | null) => {
+    menuOpen.current = false;
+    suppressClickUntil.current = performance.now() + 350;
+    setRowMenu(null);
+    item?.onSelect();
+  };
+
+  // A menu opened from the keyboard hands focus back to the row once the row shows again,
+  // unless what was chosen (a sheet, say) took it.
+  useEffect(() => {
+    const target = returnFocus.current;
+    if (rowMenu || !target) return;
+    returnFocus.current = null;
+    const active = document.activeElement;
+    if (target.isConnected && (!active || active === document.body)) target.focus({ preventScroll: true });
+  }, [rowMenu]);
+
+  const onPointerDown = (event: React.PointerEvent<HTMLDivElement>) => {
+    lastPointer.current = { type: event.pointerType, button: event.button, time: performance.now() };
+    if (event.button !== 0 || motion.committing || menuOpen.current) return;
+    clearTimers();
+    gesture.current = {
+      pointer: event.pointerId,
+      x: event.clientX,
+      y: event.clientY,
+      start: motion.x.value,
+      active: false,
+      moved: false,
+      samples: [{ time: event.timeStamp, x: event.clientX }],
+    };
+    if (event.pointerType !== "mouse" && latest.current.menu?.length && motion.side === null) {
+      const at = { x: event.clientX, y: event.clientY };
+      const pointer = event.pointerId;
+      // The row sinks a little under a held finger, then lifts out with its menu.
+      timers.current.hold = window.setTimeout(() => content.current?.classList.add("is-holding"), 150);
+      timers.current.press = window.setTimeout(() => {
+        const state = gesture.current;
+        if (state && !state.moved && !state.active) lift(at, pointer, false);
       }, 500);
     }
   };
 
-  const onPointerMove = (event: React.PointerEvent) => {
-    const state = drag.current;
+  const onPointerMove = (event: React.PointerEvent<HTMLDivElement>) => {
+    const state = gesture.current;
     if (!state || state.pointer !== event.pointerId) return;
     const dx = event.clientX - state.x;
     const dy = event.clientY - state.y;
     if (!state.active) {
-      if (Math.abs(dx) > 6 || Math.abs(dy) > 6) {
+      if (Math.abs(dx) > 8 || Math.abs(dy) > 8) {
         state.moved = true;
-        clearPress();
+        clearTimers();
       }
       if (Math.abs(dx) > 10 && Math.abs(dx) > Math.abs(dy) * 1.2) {
+        // Picks up from where the row is, so it never jumps under the finger.
         state.active = true;
-        setDragging(true);
-        (event.currentTarget as HTMLElement).setPointerCapture?.(event.pointerId);
+        state.x = event.clientX;
+        state.start = motion.x.value;
+        motion.beginDrag();
+        endPress(false);
+        event.currentTarget.setPointerCapture?.(event.pointerId);
       } else if (Math.abs(dy) > 10) {
-        drag.current = null;
+        gesture.current = null;
         return;
       } else {
         return;
       }
     }
-    let next = state.start + dx;
-    if (!leading.length) next = Math.min(next, 0);
-    if (!trailing.length) next = Math.max(next, 0);
-    const limit = width();
-    next = Math.max(-limit, Math.min(limit, next));
-    setOffset(next);
+    state.samples.push({ time: event.timeStamp, x: event.clientX });
+    if (state.samples.length > 8) state.samples.shift();
+    motion.dragTo(state.start + (event.clientX - state.x));
   };
 
-  const finish = (event: React.PointerEvent) => {
-    clearPress();
-    const state = drag.current;
-    drag.current = null;
-    if (!state || !state.active) return;
-    setDragging(false);
-    suppressClick.current = true;
-    const w = width();
-    const current = offset;
-    if (fullSwipe && current > w * 0.5 && leading[0]) {
-      setOffset(w);
-      window.setTimeout(() => {
-        leading[0].onAction();
-        close();
-      }, 160);
-    } else if (fullSwipe && current < -w * 0.5 && trailing[0]) {
-      setOffset(-w);
-      window.setTimeout(() => {
-        trailing[0].onAction();
-        close();
-      }, 160);
-    } else if (current > 40 && leading.length) {
-      setOffset(OPEN_WIDTH * leading.length);
-      setSettled("leading");
-    } else if (current < -40 && trailing.length) {
-      setOffset(-OPEN_WIDTH * trailing.length);
-      setSettled("trailing");
-    } else {
-      close();
-    }
-    void event;
+  const finish = (event: React.PointerEvent<HTMLDivElement>) => {
+    const state = gesture.current;
+    if (!state || state.pointer !== event.pointerId) return;
+    clearTimers();
+    gesture.current = null;
+    if (!state.active) return;
+    suppressClickUntil.current = performance.now() + 400;
+    motion.release(event.type === "pointercancel" ? 0 : releaseVelocity(state.samples));
   };
 
-  // Close an open row when something else is touched.
-  useEffect(() => {
-    if (settled === "none") return;
-    const onDown = (event: PointerEvent) => {
-      if (!container.current?.contains(event.target as Node)) close();
-    };
-    document.addEventListener("pointerdown", onDown, true);
-    return () => document.removeEventListener("pointerdown", onDown, true);
-  }, [settled, close]);
-
-  const run = (action: SwipeAction) => {
-    close();
-    action.onAction();
-  };
+  const renderActions = (side: Side, actions: SwipeAction[]) =>
+    actions.length ? (
+      <div
+        className={`swipe-actions swipe-${side}`}
+        ref={(element) => {
+          motion.panes[side] = element;
+        }}
+        style={{ background: actions[0].tint }}
+      >
+        {actions.map((action) => (
+          <button key={action.label} type="button" className="swipe-action" style={{ background: action.tint }} onClick={() => run(side, action)} tabIndex={-1}>
+            <span className="swipe-action-label" style={{ width: ACTION_WIDTH }}>
+              <Icon name={action.icon} size={20} />
+              <span>{action.label}</span>
+            </span>
+          </button>
+        ))}
+      </div>
+    ) : null;
 
   return (
-    <div className="swipe-row" ref={container}>
-      {offset > 0 ? (
-        <div className="swipe-actions swipe-leading" style={{ width: Math.max(offset, 0) }}>
-          {leading.map((action) => (
-            <button
-              key={action.label}
-              type="button"
-              className="swipe-action"
-              style={{ background: action.tint, flexGrow: 1 }}
-              onClick={() => run(action)}
-              tabIndex={-1}
-            >
-              <Icon name={action.icon} size={20} />
-              <span>{action.label}</span>
-            </button>
-          ))}
-        </div>
-      ) : null}
-      {offset < 0 ? (
-        <div className="swipe-actions swipe-trailing" style={{ width: Math.max(-offset, 0) }}>
-          {[...trailing].reverse().map((action) => (
-            <button
-              key={action.label}
-              type="button"
-              className="swipe-action"
-              style={{ background: action.tint, flexGrow: 1 }}
-              onClick={() => run(action)}
-              tabIndex={-1}
-            >
-              <Icon name={action.icon} size={20} />
-              <span>{action.label}</span>
-            </button>
-          ))}
-        </div>
-      ) : null}
+    <div
+      className="swipe-row"
+      ref={(element) => {
+        motion.container = element;
+      }}
+    >
+      {renderActions("leading", leading)}
+      {renderActions("trailing", trailing)}
       <div
-        className={cx("swipe-content", dragging && "is-dragging")}
-        style={{ transform: offset ? `translateX(${offset}px)` : undefined }}
+        ref={(element) => {
+          content.current = element;
+          motion.content = element;
+        }}
+        className={cx("swipe-content", rowMenu?.kind === "lift" && "is-lifted", rowMenu?.kind === "point" && "is-menu-open")}
         onPointerDown={onPointerDown}
         onPointerMove={onPointerMove}
         onPointerUp={finish}
         onPointerCancel={finish}
         onClickCapture={(event) => {
-          if (suppressClick.current) {
-            suppressClick.current = false;
+          if (performance.now() < suppressClickUntil.current || menuOpen.current) {
+            suppressClickUntil.current = 0;
             event.preventDefault();
             event.stopPropagation();
-          } else if (settled !== "none") {
+          } else if (motion.side !== null) {
             event.preventDefault();
             event.stopPropagation();
-            close();
+            motion.close();
           }
         }}
         onContextMenu={(event) => {
-          if (!menu?.length) return;
+          if (!latest.current.menu?.length) return;
           event.preventDefault();
-          clearPress();
-          drag.current = null;
-          let { clientX: x, clientY: y } = event;
-          if (x === 0 && y === 0) {
-            const rect = (event.currentTarget as HTMLElement).getBoundingClientRect();
-            x = rect.left + 24;
-            y = rect.top + rect.height / 2;
+          if (menuOpen.current) return;
+          clearTimers();
+          const recent = lastPointer.current;
+          const rect = event.currentTarget.getBoundingClientRect();
+          // The context-menu key has no pointer behind it.
+          const keyboard = (event.clientX === 0 && event.clientY === 0) || performance.now() - recent.time > 1500;
+          const at = keyboard ? { x: rect.left + 24, y: rect.top + rect.height / 2 } : { x: event.clientX, y: event.clientY };
+          if (!keyboard && recent.type === "mouse") {
+            // A mouse gets a plain menu at the pointer, as on a desktop.
+            gesture.current = null;
+            menuOpen.current = true;
+            setRowMenu({ kind: "point", ...at });
+          } else {
+            // The context-menu key, or a long press the browser reports itself.
+            lift(at, keyboard ? null : (gesture.current?.pointer ?? null), keyboard);
           }
-          setMenuAt({ x, y });
         }}
       >
         {children}
       </div>
-      {menuAt && menu ? <PopoverMenu items={menu} at={menuAt} onClose={() => setMenuAt(null)} /> : null}
+      {rowMenu?.kind === "point" && menu ? (
+        <PopoverMenu
+          items={menu}
+          at={rowMenu}
+          onClose={() => {
+            menuOpen.current = false;
+            setRowMenu(null);
+          }}
+        />
+      ) : null}
+      {rowMenu?.kind === "lift" && menu ? (
+        <ContextMenuLayer source={rowMenu.source} items={menu} at={rowMenu} pointer={rowMenu.pointer} keyboard={rowMenu.keyboard} onDone={closeMenu} />
+      ) : null}
     </div>
   );
 }
 
 // MARK: - Menus
+
+/** The items of a menu, with dividers and group headings. */
+function MenuList({
+  items,
+  title,
+  highlighted = -1,
+  onSelect,
+}: {
+  items: MenuItem[];
+  title?: string;
+  highlighted?: number;
+  onSelect: (item: MenuItem, event: React.MouseEvent) => void;
+}) {
+  return (
+    <>
+      {title ? <div className="popover-title">{title}</div> : null}
+      {items.map((item, index) => (
+        <div key={`${item.label}-${index}`}>
+          {item.divider ? <div className="popover-divider" role="separator" /> : null}
+          {item.group ? <div className="popover-title">{item.group}</div> : null}
+          <button
+            type="button"
+            role={item.checked === undefined ? "menuitem" : "menuitemradio"}
+            aria-checked={item.checked}
+            disabled={item.disabled}
+            data-index={index}
+            className={cx("popover-item", item.destructive && "is-destructive", highlighted === index && "is-highlighted")}
+            onClick={(event) => onSelect(item, event)}
+          >
+            <span className="popover-label">
+              {item.checked !== undefined ? <span className="popover-check">{item.checked ? <Icon name="check" size={16} /> : null}</span> : null}
+              {item.label}
+            </span>
+            {item.icon ? <Icon name={item.icon} size={18} /> : null}
+          </button>
+        </div>
+      ))}
+    </>
+  );
+}
+
+/** Arrow keys, Home and End move between a menu's items. */
+function moveMenuFocus(event: React.KeyboardEvent<HTMLElement>) {
+  const buttons = Array.from(event.currentTarget.querySelectorAll<HTMLButtonElement>(".popover-item:not(:disabled)"));
+  if (buttons.length === 0) return;
+  const index = buttons.indexOf(document.activeElement as HTMLButtonElement);
+  const next =
+    event.key === "ArrowDown"
+      ? (index + 1) % buttons.length
+      : event.key === "ArrowUp"
+        ? (index - 1 + buttons.length) % buttons.length
+        : event.key === "Home"
+          ? 0
+          : event.key === "End"
+            ? buttons.length - 1
+            : null;
+  if (next === null) return;
+  event.preventDefault();
+  buttons[next].focus();
+}
 
 /** A small menu in the top layer, at a point or under an anchor. Closes on outside tap or Escape. */
 export function PopoverMenu({
@@ -746,18 +1269,20 @@ export function PopoverMenu({
     } catch {
       // Already shown or unsupported.
     }
-    const rect = el.getBoundingClientRect();
+    // Layout sizes, not the bounding box: the menu is still scaled down as it grows in.
+    const width = el.offsetWidth;
+    const height = el.offsetHeight;
     const vw = window.innerWidth;
     const vh = window.innerHeight;
-    let left = at.alignRight ? at.x - rect.width : at.x;
+    let left = at.alignRight ? at.x - width : at.x;
     let top = at.y;
-    left = Math.max(8, Math.min(left, vw - rect.width - 8));
-    const flipped = top + rect.height > vh - 8;
-    if (flipped) top = Math.max(8, at.y - rect.height);
-    const originX = Math.max(0, Math.min(rect.width, at.x - left));
+    left = Math.max(8, Math.min(left, vw - width - 8));
+    const flipped = top + height > vh - 8;
+    if (flipped) top = Math.max(8, at.y - height);
+    const originX = Math.max(0, Math.min(width, at.x - left));
     setPos({ left, top, visibility: "visible", transformOrigin: `${originX}px ${flipped ? "100%" : "0"}` });
-    const first = el.querySelector<HTMLButtonElement>("button");
-    first?.focus();
+    const first = el.querySelector<HTMLButtonElement>(".popover-item:not(:disabled)");
+    first?.focus({ preventScroll: true });
   }, [at.x, at.y, at.alignRight]);
 
   useEffect(() => {
@@ -785,46 +1310,216 @@ export function PopoverMenu({
     };
   }, []);
 
-  const onKeyDown = (event: React.KeyboardEvent) => {
-    const buttons = Array.from(ref.current?.querySelectorAll<HTMLButtonElement>("button") ?? []);
-    const index = buttons.indexOf(document.activeElement as HTMLButtonElement);
-    if (event.key === "ArrowDown") {
-      event.preventDefault();
-      buttons[(index + 1) % buttons.length]?.focus();
-    } else if (event.key === "ArrowUp") {
-      event.preventDefault();
-      buttons[(index - 1 + buttons.length) % buttons.length]?.focus();
+  return (
+    <div ref={ref} className="popover-menu" popover="auto" role="menu" aria-label={title} style={pos} onKeyDown={moveMenuFocus}>
+      <MenuList
+        items={items}
+        title={title}
+        onSelect={(item) => {
+          closeRef.current();
+          item.onSelect();
+        }}
+      />
+    </div>
+  );
+}
+
+/**
+ * The menu a long press opens, like the system context menu: the row lifts out of the
+ * list with rounded corners and a shadow, everything behind it blurs, and the menu grows
+ * out of the row just below it (above, if there's no room; the row moves up if neither
+ * fits). A tap outside puts the row back. With the finger still down, sliding onto an
+ * item and letting go chooses it.
+ */
+function ContextMenuLayer({
+  source,
+  items,
+  at,
+  pointer,
+  keyboard,
+  onDone,
+}: {
+  source: HTMLElement;
+  items: MenuItem[];
+  at: { x: number; y: number };
+  pointer: number | null;
+  keyboard: boolean;
+  onDone: (item: MenuItem | null) => void;
+}) {
+  const layerRef = useRef<HTMLDivElement>(null);
+  const previewRef = useRef<HTMLDivElement>(null);
+  const menuRef = useRef<HTMLDivElement>(null);
+  const [highlighted, setHighlighted] = useState(-1);
+  const closing = useRef(false);
+  /** Taps count only when they start in the layer, not as the long press's own finger lifts. */
+  const armed = useRef(false);
+  const latest = useRef({ items, onDone });
+  latest.current = { items, onDone };
+
+  const dismiss = useCallback(
+    (item: MenuItem | null) => {
+      if (closing.current) return;
+      closing.current = true;
+      const layer = layerRef.current;
+      const preview = previewRef.current;
+      if (layer && preview) {
+        // Back to wherever the row sits now.
+        const rect = source.getBoundingClientRect();
+        const dx = rect.left + rect.width / 2 - (preview.offsetLeft + preview.offsetWidth / 2);
+        const dy = rect.top + rect.height / 2 - (preview.offsetTop + preview.offsetHeight / 2);
+        preview.style.transform = `translate(${dx}px, ${dy}px)`;
+        layer.classList.add("is-closing");
+      }
+      window.setTimeout(() => latest.current.onDone(item), prefersReducedMotion() ? 0 : 320);
+    },
+    [source],
+  );
+
+  useLayoutEffect(() => {
+    const layer = layerRef.current;
+    const preview = previewRef.current;
+    const menu = menuRef.current;
+    if (!layer || !preview || !menu) return;
+    try {
+      layer.showPopover?.();
+    } catch {
+      // Unsupported: the layer is fixed over the page instead.
     }
+
+    // A copy of the row lifts; the row itself keeps its place in the list, hidden.
+    const copy = source.cloneNode(true) as HTMLElement;
+    copy.removeAttribute("style");
+    copy.classList.remove("is-holding", "is-lifted", "is-menu-open");
+    copy.inert = true;
+    for (const node of copy.querySelectorAll("[id]")) node.removeAttribute("id");
+    for (const node of copy.querySelectorAll(".is-pressed")) node.classList.remove("is-pressed");
+    preview.replaceChildren(copy);
+
+    const rect = source.getBoundingClientRect();
+    const width = source.offsetWidth;
+    const height = source.offsetHeight;
+    const style = getComputedStyle(layer);
+    const top = parseFloat(style.paddingTop) + 12;
+    const bottom = layer.clientHeight - parseFloat(style.paddingBottom) - 12;
+    const side = 12;
+    const gap = 10;
+    const menuWidth = menu.offsetWidth;
+    const menuHeight = menu.offsetHeight;
+    const centerX = rect.left + rect.width / 2;
+    const centerY = rect.top + rect.height / 2;
+
+    const left = centerX - width / 2;
+    let y = Math.max(top, centerY - height / 2);
+    let below = true;
+    if (y + height + gap + menuHeight > bottom) {
+      if (centerY - height / 2 - gap - menuHeight >= top) {
+        below = false;
+        y = Math.min(centerY - height / 2, bottom - height);
+      } else {
+        y = Math.max(top, bottom - menuHeight - gap - height);
+      }
+    }
+    preview.style.left = `${left}px`;
+    preview.style.top = `${y}px`;
+    preview.style.width = `${width}px`;
+    preview.style.height = `${height}px`;
+
+    const alignRight = at.x > layer.clientWidth / 2;
+    const menuLeft = Math.max(side, Math.min(alignRight ? left + width - menuWidth : left, layer.clientWidth - side - menuWidth));
+    menu.style.left = `${menuLeft}px`;
+    menu.style.top = `${below ? y + height + gap : y - gap - menuHeight}px`;
+    menu.style.transformOrigin = `${alignRight ? "100%" : "0"} ${below ? "0" : "100%"}`;
+
+    // Start exactly where the row is (sunk a little under the finger), then spring up.
+    const scale = width ? rect.width / width : 1;
+    preview.style.transform = `translate(${centerX - (left + width / 2)}px, ${centerY - (y + height / 2)}px) scale(${scale})`;
+    layer.getBoundingClientRect();
+    layer.classList.add("is-open");
+    preview.style.transform = "";
+
+    if (keyboard) menu.querySelector<HTMLButtonElement>(".popover-item:not(:disabled)")?.focus({ preventScroll: true });
+    else menu.focus({ preventScroll: true });
+    // Runs once: the layer is made for one opening.
+  }, []);
+
+  useEffect(() => {
+    const layer = layerRef.current;
+    if (!layer) return;
+    // Nothing behind the menu scrolls while it's open.
+    const block = (event: Event) => event.preventDefault();
+    const onResize = () => dismiss(null);
+    document.addEventListener("touchmove", block, { passive: false });
+    layer.addEventListener("wheel", block, { passive: false });
+    window.addEventListener("resize", onResize);
+
+    // Sliding the finger that opened the menu onto an item, and letting go there, chooses it.
+    let moved = false;
+    const itemAt = (x: number, y: number) => {
+      const element = document.elementFromPoint(x, y)?.closest<HTMLButtonElement>(".popover-item");
+      return element && !element.disabled && menuRef.current?.contains(element) ? Number(element.dataset.index) : -1;
+    };
+    const onMove = (event: PointerEvent) => {
+      if (event.pointerId !== pointer || closing.current) return;
+      if (Math.hypot(event.clientX - at.x, event.clientY - at.y) > 10) moved = true;
+      setHighlighted(itemAt(event.clientX, event.clientY));
+    };
+    const stopTracking = () => {
+      document.removeEventListener("pointermove", onMove, true);
+      document.removeEventListener("pointerup", onUp, true);
+      document.removeEventListener("pointercancel", stopTracking, true);
+    };
+    const onUp = (event: PointerEvent) => {
+      if (event.pointerId !== pointer) return;
+      stopTracking();
+      const index = moved ? itemAt(event.clientX, event.clientY) : -1;
+      setHighlighted(-1);
+      if (index >= 0) dismiss(latest.current.items[index]);
+    };
+    if (pointer !== null) {
+      document.addEventListener("pointermove", onMove, true);
+      document.addEventListener("pointerup", onUp, true);
+      document.addEventListener("pointercancel", stopTracking, true);
+    }
+    return () => {
+      stopTracking();
+      document.removeEventListener("touchmove", block);
+      layer.removeEventListener("wheel", block);
+      window.removeEventListener("resize", onResize);
+    };
+  }, [dismiss, pointer, at.x, at.y]);
+
+  const outside = (event: React.MouseEvent) => {
+    if (armed.current || event.detail === 0) dismiss(null);
   };
 
   return (
-    <div ref={ref} className="popover-menu" popover="auto" role="menu" aria-label={title} style={pos} onKeyDown={onKeyDown}>
-      {title ? <div className="popover-title">{title}</div> : null}
-      {items.map((item, index) => (
-        <div key={`${item.label}-${index}`}>
-          {item.divider ? <div className="popover-divider" role="separator" /> : null}
-          {item.group ? <div className="popover-title">{item.group}</div> : null}
-          <button
-            type="button"
-            role={item.checked === undefined ? "menuitem" : "menuitemradio"}
-            aria-checked={item.checked}
-            disabled={item.disabled}
-            className={cx("popover-item", item.destructive && "is-destructive")}
-            onClick={() => {
-              closeRef.current();
-              item.onSelect();
-            }}
-          >
-            <span className="popover-label">
-              {item.checked !== undefined ? (
-                <span className="popover-check">{item.checked ? <Icon name="check" size={16} /> : null}</span>
-              ) : null}
-              {item.label}
-            </span>
-            {item.icon ? <Icon name={item.icon} size={18} /> : null}
-          </button>
-        </div>
-      ))}
+    <div
+      ref={layerRef}
+      className="context-layer"
+      popover="manual"
+      onPointerDown={() => {
+        armed.current = true;
+      }}
+      onKeyDown={(event) => {
+        if (event.key === "Escape") {
+          // Only the menu closes, not a sheet it sits in.
+          event.preventDefault();
+          event.stopPropagation();
+          dismiss(null);
+        }
+      }}
+    >
+      <div className="context-backdrop" aria-hidden="true" onClick={outside} />
+      <div ref={previewRef} className="context-preview" aria-hidden="true" onClick={outside} />
+      <div ref={menuRef} className="context-menu" role="menu" tabIndex={-1} onKeyDown={moveMenuFocus}>
+        <MenuList
+          items={items}
+          highlighted={highlighted}
+          onSelect={(item, event) => {
+            if (armed.current || event.detail === 0) dismiss(item);
+          }}
+        />
+      </div>
     </div>
   );
 }

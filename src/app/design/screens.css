@@ -237,11 +237,60 @@
   justify-content: center;
   color: var(--secondary-text);
   border-radius: 50%;
-  --icon-knockout: var(--surface);
+  transition: color 0.25s ease;
 }
 
 .check-button.is-checked {
   color: var(--accent);
+}
+
+/* The check circle, drawn so a tick can play out: the accent fills the ring with a small
+   bounce and the check draws itself in; unticking runs it backwards, a little quicker. */
+.check-mark {
+  overflow: visible;
+  transition: scale 0.35s var(--spring-bouncy);
+}
+
+.check-button:active .check-mark {
+  scale: 0.86;
+  transition-duration: 0.12s;
+}
+
+.check-ring {
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.8;
+}
+
+.check-fill {
+  fill: var(--accent);
+  transform-box: fill-box;
+  transform-origin: center;
+  transform: scale(0);
+  opacity: 0;
+  transition: transform 0.22s ease-in, opacity 0.22s ease-in;
+}
+
+.check-tick {
+  fill: none;
+  stroke: var(--on-sage);
+  stroke-width: 2.2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  stroke-dasharray: 1;
+  stroke-dashoffset: 1;
+  transition: stroke-dashoffset 0.14s ease-in;
+}
+
+.check-button.is-checked .check-fill {
+  transform: scale(1);
+  opacity: 1;
+  transition: transform 0.5s var(--spring-bouncy), opacity 0.12s ease-out;
+}
+
+.check-button.is-checked .check-tick {
+  stroke-dashoffset: 0;
+  transition: stroke-dashoffset 0.26s ease-out 0.1s;
 }
 
 .shopping-main {
@@ -260,6 +309,7 @@
   font-size: 17px;
   font-weight: 600;
   font-variant-numeric: tabular-nums;
+  transition: color 0.3s ease;
 }
 
 .shopping-amount.is-done,
@@ -269,6 +319,17 @@
 
 .row-title.is-done {
   text-decoration: line-through;
+}
+
+/* The strike fades in with the dimming rather than snapping on. */
+.shopping-row .row-title {
+  text-decoration: line-through;
+  text-decoration-color: transparent;
+  transition: color 0.3s ease, text-decoration-color 0.3s ease;
+}
+
+.shopping-row .row-title.is-done {
+  text-decoration-color: currentColor;
 }
 
 .shop-mode {
