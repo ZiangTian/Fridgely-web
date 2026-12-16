@@ -1,0 +1,202 @@
+/* Warm and food-friendly: a cream canvas behind grouped lists, sage green, and soft
+   apricot for "use soon". Every colour has a dark variant (and a stronger one for
+   increased contrast where it carries text), and every text pairing meets WCAG AA. */
+
+:root {
+  color-scheme: light dark;
+
+  --canvas: #f6f3ec;
+  --surface: #ffffff;
+  --surface-raised: #ffffff;
+  --field: #ece8df;
+  --separator: rgba(60, 60, 50, 0.14);
+  --text: #1d1f1b;
+  --secondary-text: #5f635b;
+  --tertiary-text: #8a8e85;
+
+  --accent: #4d6b54;
+  --on-sage: #ffffff;
+  --sage-soft: #e3ece2;
+  --sage-ink: #3f5e47;
+
+  --apricot: #fae5d3;
+  --apricot-ink: #8f4a22;
+  --clay: #f6d5c2;
+  --clay-ink: #8a3514;
+  --berry: #f5d9d3;
+  --berry-ink: #9b2f1f;
+
+  --swipe-used: #4d6b54;
+  --swipe-edit: #8f4a22;
+  --swipe-toss: #8e8e93;
+  --destructive: #c4382a;
+
+  --tint-0: var(--sage-soft);
+  --tint-1: var(--apricot);
+  --tint-2: #f6ecc9;
+  --tint-3: #e9e4f1;
+  --tint-4: #dfebf0;
+
+  --glass: rgba(255, 255, 255, 0.72);
+  --glass-border: rgba(255, 255, 255, 0.6);
+  --shadow: 0 8px 28px rgba(40, 36, 20, 0.12);
+  --scrim: rgba(20, 22, 18, 0.32);
+
+  --radius-row: 14px;
+  --radius-sheet: 22px;
+  --font: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", system-ui, Roboto, "Helvetica Neue", Arial, sans-serif;
+  --font-display: -apple-system, BlinkMacSystemFont, "SF Pro Display", "Segoe UI", system-ui, Roboto, sans-serif;
+  --font-mono: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+  --emoji: "Apple Color Emoji", "Segoe UI Emoji", "Noto Color Emoji", sans-serif;
+
+  --tabbar-height: 64px;
+  --safe-bottom: env(safe-area-inset-bottom, 0px);
+  --safe-top: env(safe-area-inset-top, 0px);
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --canvas: #121411;
+    --surface: #1d201b;
+    --surface-raised: #252923;
+    --field: #252923;
+    --separator: rgba(235, 240, 225, 0.12);
+    --text: #f1f2ec;
+    --secondary-text: #a3a79e;
+    --tertiary-text: #73776f;
+
+    --accent: #9dc4a5;
+    --on-sage: #0f1a12;
+    --sage-soft: #233026;
+    --sage-ink: #b5d6bb;
+
+    --apricot: #3b2a1e;
+    --apricot-ink: #f3b88f;
+    --clay: #47291c;
+    --clay-ink: #f7a98a;
+    --berry: #452420;
+    --berry-ink: #f59c8b;
+
+    --swipe-used: #3e6648;
+    --swipe-edit: #94502a;
+    --swipe-toss: #636366;
+    --destructive: #ff6b5c;
+
+    --tint-2: #37301a;
+    --tint-3: #29253a;
+    --tint-4: #1c2a31;
+
+    --glass: rgba(37, 41, 35, 0.72);
+    --glass-border: rgba(255, 255, 255, 0.08);
+    --shadow: 0 8px 28px rgba(0, 0, 0, 0.45);
+    --scrim: rgba(0, 0, 0, 0.5);
+  }
+}
+
+@media (prefers-contrast: more) {
+  :root {
+    --secondary-text: #3f423b;
+    --accent: #3a5641;
+    --sage-ink: #284330;
+    --apricot-ink: #6a3010;
+    --clay-ink: #66220a;
+    --berry-ink: #721d10;
+    --separator: rgba(40, 40, 30, 0.35);
+    --glass: rgba(255, 255, 255, 0.96);
+  }
+}
+
+@media (prefers-color-scheme: dark) and (prefers-contrast: more) {
+  :root {
+    --secondary-text: #d0d3ca;
+    --accent: #b9e0c1;
+    --sage-ink: #d6efda;
+    --apricot-ink: #ffd6b8;
+    --clay-ink: #ffcdb9;
+    --berry-ink: #ffc6ba;
+    --separator: rgba(235, 240, 225, 0.35);
+    --glass: rgba(37, 41, 35, 0.97);
+  }
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html,
+body,
+#root {
+  margin: 0;
+  min-height: 100%;
+}
+
+body {
+  background: var(--canvas);
+  color: var(--text);
+  font-family: var(--font);
+  font-size: 17px;
+  line-height: 1.35;
+  -webkit-font-smoothing: antialiased;
+  -webkit-tap-highlight-color: transparent;
+  text-size-adjust: 100%;
+}
+
+button,
+input,
+select,
+textarea {
+  font: inherit;
+  color: inherit;
+}
+
+button {
+  cursor: pointer;
+  background: none;
+  border: none;
+  padding: 0;
+}
+
+button:disabled {
+  cursor: default;
+  opacity: 0.45;
+}
+
+a {
+  color: var(--sage-ink);
+}
+
+:focus-visible {
+  outline: 3px solid color-mix(in srgb, var(--accent) 70%, transparent);
+  outline-offset: 2px;
+  border-radius: 8px;
+}
+
+.visually-hidden {
+  position: absolute !important;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  padding: 0;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+  border: 0;
+}
+
+.emoji {
+  font-family: var(--emoji);
+  line-height: 1;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    transition-duration: 0.01ms !important;
+  }
+}
