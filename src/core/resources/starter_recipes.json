@@ -1,0 +1,791 @@
+{
+  "version": 1,
+  "recipes": [
+    {
+      "id": "spinach-feta-omelette",
+      "title": "Spinach and feta omelette",
+      "servings": 1,
+      "cuisine": "mediterranean",
+      "small_meal": true,
+      "ingredients": [
+        "2 eggs",
+        "1 handful baby spinach",
+        "30 g feta, crumbled",
+        "1 tsp butter",
+        "Salt and pepper"
+      ]
+    },
+    {
+      "id": "tomato-pasta",
+      "title": "Simple tomato pasta",
+      "servings": 2,
+      "cuisine": "italian",
+      "ingredients": [
+        "200 g spaghetti",
+        "4 ripe tomatoes, chopped",
+        "2 cloves garlic, sliced",
+        "2 tbsp olive oil",
+        "Fresh basil, to serve",
+        "Parmesan, to serve"
+      ]
+    },
+    {
+      "id": "chicken-rice-bowl",
+      "title": "Chicken and broccoli rice bowl",
+      "servings": 2,
+      "cuisine": "other",
+      "ingredients": [
+        "2 chicken thighs",
+        "150 g rice",
+        "1 head broccoli, cut into florets",
+        "1 tbsp vegetable oil",
+        "1 tbsp soy sauce",
+        "2 spring onions, sliced",
+        "Salt"
+      ]
+    },
+    {
+      "id": "salmon-potatoes",
+      "title": "Lemon salmon with potatoes",
+      "servings": 1,
+      "cuisine": "mediterranean",
+      "ingredients": [
+        "1 salmon fillet",
+        "200 g potatoes",
+        "1/2 lemon",
+        "1 tbsp olive oil",
+        "Salt and pepper"
+      ]
+    },
+    {
+      "id": "chickpea-curry",
+      "title": "Chickpea and spinach curry",
+      "servings": 4,
+      "cuisine": "indian",
+      "ingredients": [
+        "1 tbsp oil",
+        "1 onion, diced",
+        "3 cloves garlic, minced",
+        "1 tbsp curry powder",
+        "2 tbsp tomato paste",
+        "1 can (400 g) chickpeas, drained",
+        "1 can (400 ml) coconut milk",
+        "2 handfuls spinach",
+        "Salt",
+        "Rice, to serve"
+      ]
+    },
+    {
+      "id": "egg-fried-rice",
+      "title": "Egg fried rice",
+      "servings": 1,
+      "cuisine": "chinese",
+      "ingredients": [
+        "1 cup cooked rice",
+        "2 eggs",
+        "1/2 cup frozen peas",
+        "1 carrot, diced",
+        "2 green onions, sliced",
+        "1 tbsp soy sauce",
+        "1 tbsp oil"
+      ]
+    },
+    {
+      "id": "overnight-oats",
+      "title": "Overnight oats with berries",
+      "servings": 1,
+      "cuisine": "american",
+      "small_meal": true,
+      "ingredients": [
+        "1/2 cup rolled oats",
+        "1/2 cup milk",
+        "1/4 cup Greek yogurt",
+        "1 tbsp chia seeds",
+        "1 tsp honey",
+        "1/2 cup mixed berries"
+      ]
+    },
+    {
+      "id": "spinach-berry-smoothie",
+      "title": "Spinach and berry smoothie",
+      "servings": 1,
+      "cuisine": "other",
+      "small_meal": true,
+      "ingredients": [
+        "1 ripe banana",
+        "1 handful baby spinach",
+        "1 cup frozen berries",
+        "1/2 cup Greek yogurt",
+        "1/2 cup milk",
+        "1 tsp honey, optional"
+      ]
+    },
+    {
+      "id": "avocado-toast-egg",
+      "title": "Avocado toast with a fried egg",
+      "servings": 1,
+      "cuisine": "american",
+      "small_meal": true,
+      "ingredients": [
+        "2 slices bread",
+        "1 ripe avocado",
+        "1 egg",
+        "Juice of 1/2 lemon",
+        "1 tsp olive oil",
+        "Red pepper flakes, to taste",
+        "Salt and pepper"
+      ]
+    },
+    {
+      "id": "french-toast",
+      "title": "French toast",
+      "servings": 1,
+      "cuisine": "french",
+      "small_meal": true,
+      "ingredients": [
+        "2 slices day-old bread",
+        "2 eggs",
+        "1/4 cup milk",
+        "1/2 tsp cinnamon",
+        "1 tsp butter",
+        "Maple syrup, to serve",
+        "Berries, to serve"
+      ]
+    },
+    {
+      "id": "chicken-quesadilla",
+      "title": "Chicken quesadilla",
+      "servings": 1,
+      "cuisine": "mexican",
+      "ingredients": [
+        "2 flour tortillas",
+        "1/2 cup cooked chicken, shredded",
+        "1/2 cup grated cheddar",
+        "1/4 red bell pepper, diced",
+        "1 green onion, sliced",
+        "Salsa, to serve",
+        "Sour cream, to serve"
+      ]
+    },
+    {
+      "id": "tuna-melt",
+      "title": "Tuna melt",
+      "servings": 1,
+      "cuisine": "american",
+      "small_meal": true,
+      "ingredients": [
+        "145 g canned tuna, drained",
+        "1 tbsp mayonnaise",
+        "1 stalk celery, finely diced",
+        "1 tsp Dijon mustard",
+        "2 slices bread",
+        "30 g cheddar, sliced",
+        "Salt and pepper"
+      ]
+    },
+    {
+      "id": "kimchi-fried-rice",
+      "title": "Kimchi fried rice",
+      "servings": 1,
+      "cuisine": "korean",
+      "ingredients": [
+        "1 cup cooked rice",
+        "1/2 cup kimchi, chopped",
+        "1 egg",
+        "1 tsp gochujang",
+        "1 tsp soy sauce",
+        "1 tsp sesame oil",
+        "1 green onion, sliced"
+      ]
+    },
+    {
+      "id": "miso-noodle-soup",
+      "title": "Miso noodle soup with tofu",
+      "servings": 1,
+      "cuisine": "japanese",
+      "ingredients": [
+        "75 g ramen noodles",
+        "1 tbsp miso paste",
+        "2 cups water",
+        "100 g firm tofu, cubed",
+        "1 head bok choy, halved",
+        "3 mushrooms, sliced",
+        "1 green onion, sliced",
+        "1 tsp soy sauce",
+        "1 soft-boiled egg, to serve"
+      ]
+    },
+    {
+      "id": "hummus-veggie-wrap",
+      "title": "Hummus and vegetable wrap",
+      "servings": 1,
+      "cuisine": "middle_eastern",
+      "small_meal": true,
+      "ingredients": [
+        "1 large tortilla",
+        "3 tbsp hummus",
+        "1 handful baby spinach",
+        "1/2 carrot, grated",
+        "1/4 cucumber, sliced",
+        "30 g feta, crumbled"
+      ]
+    },
+    {
+      "id": "shakshuka",
+      "title": "Shakshuka",
+      "servings": 2,
+      "cuisine": "middle_eastern",
+      "ingredients": [
+        "1 tbsp olive oil",
+        "1 onion, diced",
+        "1 red bell pepper, diced",
+        "2 cloves garlic, minced",
+        "1 tsp ground cumin",
+        "1 tsp paprika",
+        "400 g canned chopped tomatoes",
+        "4 eggs",
+        "50 g feta, crumbled, to serve",
+        "Fresh parsley, to serve",
+        "Bread, to serve",
+        "Salt and pepper"
+      ]
+    },
+    {
+      "id": "vegetable-frittata",
+      "title": "Vegetable frittata",
+      "servings": 4,
+      "cuisine": "italian",
+      "ingredients": [
+        "8 eggs",
+        "1/2 cup milk",
+        "1 tbsp olive oil",
+        "1 onion, thinly sliced",
+        "1 red bell pepper, diced",
+        "1 zucchini, diced",
+        "2 handfuls spinach",
+        "60 g cheddar, grated",
+        "Salt and pepper"
+      ]
+    },
+    {
+      "id": "greek-salad",
+      "title": "Greek salad",
+      "servings": 2,
+      "cuisine": "mediterranean",
+      "small_meal": true,
+      "ingredients": [
+        "1 cucumber, chopped",
+        "4 tomatoes, cut into wedges",
+        "1/2 red onion, thinly sliced",
+        "100 g feta",
+        "1 handful olives",
+        "2 tbsp olive oil",
+        "1 tsp dried oregano",
+        "Salt and pepper"
+      ]
+    },
+    {
+      "id": "chicken-caesar-salad",
+      "title": "Chicken Caesar salad",
+      "servings": 2,
+      "cuisine": "american",
+      "ingredients": [
+        "1 head romaine lettuce, chopped",
+        "2 cups cooked chicken, sliced",
+        "30 g parmesan, shaved",
+        "3 tbsp Caesar dressing",
+        "2 slices bread, cubed and toasted",
+        "1/2 lemon"
+      ]
+    },
+    {
+      "id": "quinoa-vegetable-bowl",
+      "title": "Roasted vegetable quinoa bowl",
+      "servings": 4,
+      "cuisine": "other",
+      "ingredients": [
+        "200 g quinoa",
+        "1 sweet potato, cubed",
+        "1 head broccoli, cut into florets",
+        "1 red onion, cut into wedges",
+        "1 can (400 g) chickpeas, drained",
+        "2 tbsp olive oil",
+        "1 tsp ground cumin",
+        "3 tbsp tahini",
+        "Juice of 1 lemon",
+        "Salt and pepper"
+      ]
+    },
+    {
+      "id": "tomato-soup",
+      "title": "Roasted tomato soup",
+      "servings": 4,
+      "cuisine": "british",
+      "ingredients": [
+        "1 kg ripe tomatoes, halved",
+        "1 onion, quartered",
+        "4 cloves garlic",
+        "2 tbsp olive oil",
+        "500 ml vegetable stock",
+        "1 tsp sugar",
+        "Fresh basil, to serve",
+        "Splash of heavy cream, optional",
+        "Salt and pepper"
+      ]
+    },
+    {
+      "id": "lentil-soup",
+      "title": "Red lentil soup",
+      "servings": 4,
+      "cuisine": "middle_eastern",
+      "ingredients": [
+        "1 tbsp olive oil",
+        "1 onion, diced",
+        "2 carrots, diced",
+        "2 celery stalks, diced",
+        "3 cloves garlic, minced",
+        "1 tsp ground cumin",
+        "200 g red lentils, rinsed",
+        "400 g canned chopped tomatoes",
+        "1 litre vegetable stock",
+        "2 handfuls spinach",
+        "Lemon wedges, to serve",
+        "Salt and pepper"
+      ]
+    },
+    {
+      "id": "minestrone",
+      "title": "Minestrone",
+      "servings": 4,
+      "cuisine": "italian",
+      "ingredients": [
+        "2 tbsp olive oil",
+        "1 onion, diced",
+        "2 carrots, diced",
+        "2 celery stalks, diced",
+        "1 zucchini, diced",
+        "2 cloves garlic, minced",
+        "400 g canned chopped tomatoes",
+        "1 can (400 g) cannellini beans, drained",
+        "1 litre vegetable stock",
+        "100 g small pasta",
+        "2 handfuls kale, chopped",
+        "Parmesan, to serve",
+        "Salt and pepper"
+      ]
+    },
+    {
+      "id": "chicken-noodle-soup",
+      "title": "Chicken noodle soup",
+      "servings": 4,
+      "cuisine": "american",
+      "ingredients": [
+        "1 tbsp olive oil",
+        "1 onion, diced",
+        "2 carrots, sliced",
+        "2 celery stalks, sliced",
+        "2 cloves garlic, minced",
+        "500 g chicken thighs",
+        "1.5 litres chicken stock",
+        "150 g egg noodles",
+        "1 tsp dried thyme",
+        "Fresh parsley, to serve",
+        "Salt and pepper"
+      ]
+    },
+    {
+      "id": "spaghetti-bolognese",
+      "title": "Spaghetti bolognese",
+      "servings": 4,
+      "cuisine": "italian",
+      "ingredients": [
+        "1 tbsp olive oil",
+        "1 onion, finely chopped",
+        "1 carrot, finely chopped",
+        "1 celery stalk, finely chopped",
+        "2 cloves garlic, minced",
+        "500 g ground beef",
+        "2 tbsp tomato paste",
+        "800 g canned chopped tomatoes",
+        "1 tsp dried oregano",
+        "400 g spaghetti",
+        "Parmesan, to serve",
+        "Salt and pepper"
+      ]
+    },
+    {
+      "id": "creamy-mushroom-pasta",
+      "title": "Creamy mushroom pasta",
+      "servings": 2,
+      "cuisine": "italian",
+      "ingredients": [
+        "200 g pasta",
+        "1 tbsp butter",
+        "250 g mushrooms, sliced",
+        "2 cloves garlic, minced",
+        "150 ml heavy cream",
+        "30 g parmesan, grated",
+        "2 handfuls spinach",
+        "Fresh parsley, to serve",
+        "Salt and pepper"
+      ]
+    },
+    {
+      "id": "pesto-pasta",
+      "title": "Pesto pasta with broccoli and peas",
+      "servings": 2,
+      "cuisine": "italian",
+      "ingredients": [
+        "200 g pasta",
+        "1 head broccoli, cut into small florets",
+        "1 cup frozen peas",
+        "4 tbsp pesto",
+        "30 g parmesan, grated",
+        "1/2 lemon",
+        "Salt and pepper"
+      ]
+    },
+    {
+      "id": "mac-and-cheese",
+      "title": "Macaroni and cheese",
+      "servings": 4,
+      "cuisine": "american",
+      "ingredients": [
+        "300 g macaroni",
+        "3 tbsp butter",
+        "3 tbsp flour",
+        "600 ml milk",
+        "200 g cheddar, grated",
+        "1 tsp mustard",
+        "Salt and pepper"
+      ]
+    },
+    {
+      "id": "shrimp-pasta",
+      "title": "Lemon garlic shrimp pasta",
+      "servings": 2,
+      "cuisine": "italian",
+      "ingredients": [
+        "200 g spaghetti",
+        "250 g raw shrimp, peeled",
+        "2 tbsp butter",
+        "3 cloves garlic, sliced",
+        "1/2 tsp red pepper flakes",
+        "Zest and juice of 1 lemon",
+        "Fresh parsley, to serve",
+        "Salt and pepper"
+      ]
+    },
+    {
+      "id": "beef-chili",
+      "title": "Beef chili",
+      "servings": 4,
+      "cuisine": "american",
+      "ingredients": [
+        "1 tbsp olive oil",
+        "1 onion, diced",
+        "1 red bell pepper, diced",
+        "3 cloves garlic, minced",
+        "500 g ground beef",
+        "2 tsp chili powder",
+        "1 tsp ground cumin",
+        "2 tbsp tomato paste",
+        "400 g canned chopped tomatoes",
+        "1 can (400 g) kidney beans, drained",
+        "Sour cream, to serve",
+        "Fresh cilantro, to serve",
+        "Salt"
+      ]
+    },
+    {
+      "id": "black-bean-chili",
+      "title": "Black bean and sweet potato chili",
+      "servings": 4,
+      "cuisine": "mexican",
+      "ingredients": [
+        "1 tbsp olive oil",
+        "1 onion, diced",
+        "1 bell pepper, diced",
+        "2 cloves garlic, minced",
+        "1 large sweet potato, cubed",
+        "2 tsp chili powder",
+        "1 tsp ground cumin",
+        "2 cans (400 g each) black beans, drained",
+        "400 g canned chopped tomatoes",
+        "250 ml vegetable stock",
+        "1 avocado, to serve",
+        "Fresh cilantro, to serve",
+        "Salt"
+      ]
+    },
+    {
+      "id": "chicken-curry",
+      "title": "Chicken curry",
+      "servings": 4,
+      "cuisine": "indian",
+      "ingredients": [
+        "1 tbsp vegetable oil",
+        "1 onion, diced",
+        "3 cloves garlic, minced",
+        "1 tbsp grated ginger",
+        "2 tbsp curry powder",
+        "600 g chicken thighs, cut into chunks",
+        "400 g canned chopped tomatoes",
+        "200 ml coconut milk",
+        "2 handfuls spinach",
+        "Rice, to serve",
+        "Fresh cilantro, to serve",
+        "Salt"
+      ]
+    },
+    {
+      "id": "thai-green-curry",
+      "title": "Thai green curry",
+      "servings": 2,
+      "cuisine": "southeast_asian",
+      "ingredients": [
+        "1 tbsp vegetable oil",
+        "2 tbsp green curry paste",
+        "300 g chicken breast, sliced",
+        "1 can (400 ml) coconut milk",
+        "1 red bell pepper, sliced",
+        "1 handful green beans, trimmed",
+        "1 tbsp fish sauce",
+        "1 tsp brown sugar",
+        "Juice of 1 lime",
+        "Thai basil, to serve",
+        "Rice, to serve"
+      ]
+    },
+    {
+      "id": "one-pot-chicken-rice",
+      "title": "One-pot chicken and rice",
+      "servings": 4,
+      "cuisine": "other",
+      "ingredients": [
+        "1 tbsp olive oil",
+        "6 chicken thighs",
+        "1 onion, diced",
+        "2 cloves garlic, minced",
+        "1 tsp paprika",
+        "300 g long-grain rice",
+        "700 ml chicken stock",
+        "1 cup frozen peas",
+        "Juice of 1 lemon",
+        "Fresh parsley, to serve",
+        "Salt and pepper"
+      ]
+    },
+    {
+      "id": "mushroom-risotto",
+      "title": "Mushroom risotto",
+      "servings": 3,
+      "cuisine": "italian",
+      "ingredients": [
+        "1 tbsp olive oil",
+        "2 tbsp butter",
+        "1 onion, finely diced",
+        "2 cloves garlic, minced",
+        "250 g mushrooms, sliced",
+        "250 g arborio rice",
+        "120 ml white wine",
+        "1 litre vegetable stock",
+        "40 g parmesan, grated",
+        "Fresh parsley, to serve",
+        "Salt and pepper"
+      ]
+    },
+    {
+      "id": "chicken-stir-fry",
+      "title": "Chicken and vegetable stir-fry",
+      "servings": 2,
+      "cuisine": "chinese",
+      "ingredients": [
+        "300 g chicken breast, sliced",
+        "1 tbsp cornstarch",
+        "1 tbsp vegetable oil",
+        "1 head broccoli, cut into florets",
+        "1 red bell pepper, sliced",
+        "1 carrot, thinly sliced",
+        "2 cloves garlic, minced",
+        "1 tbsp grated ginger",
+        "3 tbsp soy sauce",
+        "1 tbsp honey",
+        "1 tsp sesame oil",
+        "2 green onions, sliced",
+        "Rice, to serve"
+      ]
+    },
+    {
+      "id": "peanut-noodles",
+      "title": "Peanut noodles",
+      "servings": 2,
+      "cuisine": "chinese",
+      "ingredients": [
+        "200 g rice noodles",
+        "3 tbsp peanut butter",
+        "2 tbsp soy sauce",
+        "1 tbsp rice vinegar",
+        "1 tbsp honey",
+        "1 tsp sesame oil",
+        "1 clove garlic, grated",
+        "Juice of 1 lime",
+        "1 carrot, cut into matchsticks",
+        "1/2 cucumber, cut into matchsticks",
+        "2 green onions, sliced",
+        "Chopped peanuts, to serve"
+      ]
+    },
+    {
+      "id": "chicken-fajitas",
+      "title": "Chicken fajitas",
+      "servings": 2,
+      "cuisine": "mexican",
+      "ingredients": [
+        "300 g chicken breast, sliced",
+        "2 bell peppers, sliced",
+        "1 onion, sliced",
+        "1 tbsp olive oil",
+        "1 tsp chili powder",
+        "1 tsp ground cumin",
+        "1/2 tsp garlic powder",
+        "Juice of 1 lime",
+        "4 flour tortillas",
+        "Sour cream, to serve",
+        "Salsa, to serve",
+        "Salt"
+      ]
+    },
+    {
+      "id": "fish-tacos",
+      "title": "Fish tacos",
+      "servings": 2,
+      "cuisine": "mexican",
+      "ingredients": [
+        "300 g white fish fillets",
+        "1 tsp chili powder",
+        "1/2 tsp ground cumin",
+        "1 tbsp olive oil",
+        "6 small corn tortillas",
+        "2 cups shredded cabbage",
+        "3 tbsp sour cream",
+        "1 lime, cut into wedges",
+        "1 avocado, sliced, to serve",
+        "Fresh cilantro, to serve",
+        "Salt"
+      ]
+    },
+    {
+      "id": "bean-cheese-burritos",
+      "title": "Bean and cheese burritos",
+      "servings": 4,
+      "cuisine": "mexican",
+      "ingredients": [
+        "1 tbsp olive oil",
+        "1 onion, diced",
+        "2 cloves garlic, minced",
+        "1 tsp ground cumin",
+        "1 tsp chili powder",
+        "2 cans (400 g each) black beans, drained",
+        "150 g rice",
+        "4 large flour tortillas",
+        "150 g cheddar, grated",
+        "4 tbsp salsa",
+        "Salt"
+      ]
+    },
+    {
+      "id": "sheet-pan-chicken",
+      "title": "Sheet-pan chicken and vegetables",
+      "servings": 4,
+      "cuisine": "american",
+      "ingredients": [
+        "8 chicken thighs",
+        "2 bell peppers, cut into chunks",
+        "1 red onion, cut into wedges",
+        "2 zucchini, cut into chunks",
+        "1 sweet potato, cubed",
+        "3 tbsp olive oil",
+        "1 tsp smoked paprika",
+        "1 tsp garlic powder",
+        "1 tsp dried oregano",
+        "1 lemon, cut into wedges",
+        "Salt and pepper"
+      ]
+    },
+    {
+      "id": "banana-bread",
+      "title": "Banana bread",
+      "servings": 6,
+      "cuisine": "american",
+      "small_meal": true,
+      "ingredients": [
+        "3 ripe bananas, mashed",
+        "75 g butter, melted",
+        "100 g brown sugar",
+        "1 egg",
+        "1 tsp vanilla extract",
+        "1 tsp baking soda",
+        "190 g flour",
+        "1/2 tsp cinnamon",
+        "Pinch of salt"
+      ]
+    },
+    {
+      "id": "yogurt-fruit-bowl",
+      "title": "Yogurt bowl with fruit and granola",
+      "servings": 1,
+      "cuisine": "other",
+      "small_meal": true,
+      "ingredients": [
+        "3/4 cup Greek yogurt",
+        "1 handful mixed berries",
+        "1/2 banana, sliced",
+        "2 tbsp granola",
+        "1 tsp honey (optional)"
+      ]
+    },
+    {
+      "id": "banana-milkshake",
+      "title": "Banana milkshake",
+      "servings": 1,
+      "cuisine": "american",
+      "small_meal": true,
+      "ingredients": [
+        "1 ripe banana",
+        "1 cup milk",
+        "1 scoop vanilla ice cream (optional)",
+        "1 tsp honey (optional)"
+      ]
+    },
+    {
+      "id": "fruit-salad",
+      "title": "Fruit salad",
+      "servings": 2,
+      "cuisine": "other",
+      "small_meal": true,
+      "ingredients": [
+        "1 apple, cored and chopped",
+        "1 orange, segmented",
+        "1 handful grapes, halved",
+        "1 kiwi, sliced",
+        "1 handful strawberries, halved",
+        "Juice of 1/2 lemon"
+      ]
+    },
+    {
+      "id": "hummus-veggie-sticks",
+      "title": "Hummus with veggie sticks",
+      "servings": 1,
+      "cuisine": "middle_eastern",
+      "small_meal": true,
+      "ingredients": [
+        "4 tbsp hummus",
+        "1 carrot, cut into sticks",
+        "1/2 cucumber, cut into sticks",
+        "1/2 bell pepper, sliced",
+        "1 pita, warmed (optional)"
+      ]
+    }
+  ]
+}

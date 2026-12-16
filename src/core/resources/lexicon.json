@@ -1,0 +1,60 @@
+{
+  "version": 1,
+  "lexicon": {
+    "units": [
+      "cup", "cups", "c", "tablespoon", "tablespoons", "tbsp", "tbs", "tbl", "teaspoon", "teaspoons", "tsp", "t",
+      "gram", "grams", "gramme", "grammes", "g", "kilogram", "kilograms", "kg", "milligram", "milligrams", "mg",
+      "milliliter", "milliliters", "millilitre", "millilitres", "ml", "liter", "liters", "litre", "litres", "l", "dl",
+      "cl", "ounce", "ounces", "oz", "pound", "pounds", "lb", "lbs", "quart", "quarts", "qt", "pint", "pints", "pt",
+      "fl", "fluid", "pinch", "pinches", "dash", "dashes", "drop", "drops", "splash", "clove", "cloves", "can",
+      "cans", "tin", "tins", "jar", "jars", "package", "packages", "pkg", "packet", "packets", "pack", "packs", "bag",
+      "bags", "box", "boxes", "carton", "cartons", "bottle", "bottles", "container", "containers", "tub", "tubs",
+      "bunch", "bunches", "handful", "handfuls", "slice", "slices", "piece", "pieces", "stalk", "stalks", "stick",
+      "sticks", "sprig", "sprigs", "head", "heads", "knob", "knobs", "fillet", "fillets", "sheet", "sheets", "scoop",
+      "scoops", "cube", "cubes", "inch", "inches", "cm", "wedge", "wedges", "ball", "balls", "rasher", "rashers"
+    ],
+    "prep_words": [
+      "chopped", "finely", "roughly", "coarsely", "minced", "diced", "sliced", "thinly", "thickly", "grated",
+      "shredded", "crumbled", "peeled", "deveined", "seeded", "deseeded", "cored", "pitted", "trimmed", "halved",
+      "quartered", "cubed", "julienned", "smashed", "beaten", "whisked", "softened", "melted", "chilled", "uncooked",
+      "raw", "rinsed", "drained", "washed", "torn", "picked", "zested", "juiced", "toasted", "room", "temperature",
+      "large", "small", "medium", "big", "extra", "jumbo", "baby", "mini", "whole", "fresh", "freshly", "ripe",
+      "firm", "soft", "lean", "boneless", "skinless", "organic", "plain", "good", "quality", "heaped", "heaping",
+      "level", "scant", "generous", "packed", "lightly", "loosely", "about", "approximately", "roughly", "divided",
+      "separated", "plus", "more", "needed", "taste", "serving", "serve", "garnish", "optional", "cut", "into",
+      "pieces", "chunks", "strips", "rings", "bite", "sized", "thin", "thick", "inch", "inches"
+    ],
+    "stop_words": [
+      "of", "the", "a", "an", "some", "any", "for", "to", "with", "and", "or", "your", "if", "desired", "as", "at",
+      "in", "on"
+    ],
+    "quantity_words": [
+      "a", "an", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten", "eleven", "twelve",
+      "dozen", "half", "quarter", "few", "couple", "several"
+    ],
+    "optional_markers": [
+      "optional", "to taste", "to serve", "for serving", "for garnish", "to garnish", "if desired", "if you like"
+    ],
+    "invariant_words": [
+      "hummus", "asparagus", "couscous", "molasses", "swiss", "brussels", "grits", "citrus", "octopus", "series",
+      "species", "lettuce", "tofu", "miso", "pesto", "tahini", "harissa", "salsa", "chorizo", "gnocchi", "spaghetti",
+      "fusilli", "penne", "rigatoni", "orzo", "quinoa", "feta", "ricotta", "mozzarella", "parmesan", "halloumi",
+      "paneer", "kimchi", "edamame", "panko"
+    ],
+    "irregular_plurals": {
+      "leaves": "leaf", "halves": "half", "loaves": "loaf", "knives": "knife", "cookies": "cookie", "brownies":
+      "brownie", "chilies": "chili", "chillies": "chili", "chiles": "chili", "veggies": "veggie", "smoothies":
+      "smoothie", "anchovies": "anchovy", "calories": "calorie", "pierogies": "pierogi", "tortillas": "tortilla",
+      "cherries": "cherry", "berries": "berry", "potatoes": "potato", "tomatoes": "tomato", "mangoes": "mango",
+      "radishes": "radish", "peaches": "peach", "squashes": "squash", "sandwiches": "sandwich", "quiches": "quiche",
+      "dishes": "dish", "geese": "goose", "mice": "mouse"
+    },
+    "compound_modifiers": [
+      "almond", "cashew", "cauliflower", "chickpea", "coconut", "hazelnut", "oat", "plant", "rice", "soy", "soya",
+      "vegan", "vegetarian", "veggie"
+    ],
+    "bare_plural_synonyms": {
+      "peppers": "bell pepper"
+    }
+  }
+}

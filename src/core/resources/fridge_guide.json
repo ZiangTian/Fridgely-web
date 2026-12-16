@@ -1,0 +1,9 @@
+{
+  "version": 1,
+  "sections": [
+    { "id": "produce", "foods": ["Apple", "Avocado", "Banana", "Bell pepper", "Blueberry", "Broccoli", "Carrot", "Celery", "Cherry tomato", "Corn", "Cucumber", "Garlic", "Grape", "Kale", "Lemon", "Lettuce", "Mushroom", "Onion", "Potato", "Spinach", "Strawberry", "Tomato", "Watermelon", "Zucchini"] },
+    { "id": "dairy", "foods": ["Butter", "Cheddar", "Egg", "Greek yogurt", "Heavy cream", "Milk", "Mozzarella"] },
+    { "id": "meat", "foods": ["Bacon", "Chicken breast", "Ground beef", "Ham", "Salmon", "Shrimp"] },
+    { "id": "leftovers", "foods": ["Cooked pasta", "Cooked rice", "Leftovers", "Pizza", "Soup"] }
+  ]
+}

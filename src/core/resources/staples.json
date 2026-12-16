@@ -1,0 +1,9 @@
+{
+  "version": 1,
+  "staples": ["Salt", "Black pepper", "Oil", "Water"],
+  "quick_picks": [
+    "Milk", "Egg", "Bread", "Spinach", "Chicken breast", "Tomato", "Onion", "Cheddar",
+    "Greek yogurt", "Banana", "Apple", "Carrot", "Bell pepper", "Ground beef", "Butter", "Lettuce",
+    "Mushroom", "Salmon", "Potato", "Lemon"
+  ]
+}
