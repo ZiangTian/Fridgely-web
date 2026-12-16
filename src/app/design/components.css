@@ -35,6 +35,8 @@
   width: min(calc(100% - 40px), 360px);
   padding: 5px;
   border-radius: 999px;
+  /* Horizontal drags scrub between tabs instead of scrolling the page. */
+  touch-action: none;
 }
 
 .tab {
@@ -63,23 +65,50 @@
   transform: scale(0.86);
 }
 
+/* Tabs under the travelling drop are magnified, as through a lens (--lens is 0 to 1). */
+.tab > .icon,
+.tab > span {
+  scale: calc(1 + var(--lens, 0) * 0.2);
+}
+
 .tab[aria-selected="true"] {
   color: var(--sage-ink);
 }
 
-/* The selected tab sits in a glass pill that springs from tab to tab. */
+/* The selected tab sits in a tinted glass pill. Its position and width are set from
+   the tabs themselves (TabBar.tsx). */
 .tab-indicator {
   position: absolute;
   top: 5px;
   bottom: 5px;
-  left: 5px;
-  width: calc((100% - 10px - (var(--tab-count) - 1) * 2px) / var(--tab-count));
+  left: 0;
+  width: 0;
   border-radius: 999px;
   background: var(--glass-pill);
-  box-shadow: inset 0 1px 0 color-mix(in srgb, var(--glass-rim) 70%, transparent), 0 1px 4px rgba(20, 20, 10, 0.06);
-  transform: translateX(calc(var(--tab-index) * (100% + 2px)));
-  transition: transform 0.66s var(--spring-bouncy);
+  box-shadow:
+    inset 0 1px 0.5px color-mix(in srgb, var(--glass-rim) 80%, transparent),
+    inset 0 -1px 0.5px rgba(20, 20, 10, 0.05),
+    0 1px 4px rgba(20, 20, 10, 0.08);
+  transition:
+    background 0.3s,
+    box-shadow 0.3s,
+    scale 0.45s var(--spring-bouncy);
   pointer-events: none;
+}
+
+/* On the move, the pill lifts into a clear drop of glass: brighter rim, light caught
+   along its edge, a soft shadow beneath. */
+.tab-indicator.is-lifted {
+  background: var(--glass-sheen), var(--glass-drop);
+  box-shadow:
+    inset 0 1px 1px var(--glass-rim),
+    inset 0 0 6px color-mix(in srgb, var(--glass-rim) 55%, transparent),
+    inset 0 -1px 1px rgba(20, 20, 10, 0.06),
+    0 6px 18px rgba(20, 20, 10, 0.16);
+}
+
+.tab-indicator.is-dragging {
+  scale: 1.14 1.3;
 }
 
 .brand {
@@ -110,6 +139,7 @@
     background: color-mix(in srgb, var(--canvas) 80%, var(--surface));
     backdrop-filter: none;
     -webkit-backdrop-filter: none;
+    touch-action: auto;
   }
 
   .tabbar::after,

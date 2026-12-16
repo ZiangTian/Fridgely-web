@@ -1,6 +1,6 @@
-import { useEffect, useRef, useState, type CSSProperties } from "react";
+import { useEffect, useState } from "react";
 import { useApp, useToast } from "./AppContext";
-import { Icon, type IconName } from "./design/Icon";
+import { TabBar, type TabItem } from "./design/TabBar";
 import { ToastView } from "./design/ui";
 import { AddItemSheet } from "./features/addItem/AddItemSheet";
 import { FridgeView } from "./features/fridge/FridgeView";
@@ -11,7 +11,7 @@ import { RecipeSeeder, insertSampleData } from "./model/seeding";
 
 export type Tab = "today" | "fridge" | "recipes" | "shop";
 
-const tabs: { id: Tab; title: string; icon: IconName }[] = [
+const tabs: TabItem<Tab>[] = [
   { id: "today", title: "Today", icon: "forkKnife" },
   { id: "fridge", title: "Fridge", icon: "fridge" },
   { id: "recipes", title: "Recipes", icon: "book" },
@@ -32,8 +32,6 @@ export function App() {
   const [showingAdd, setShowingAdd] = useState(false);
   const { store, preferences, clock } = useApp();
   const toaster = useToast();
-  const indicatorRef = useRef<HTMLSpanElement>(null);
-  const firstTab = useRef(true);
 
   useEffect(() => {
     RecipeSeeder.seedIfNeeded(store, preferences);
@@ -43,21 +41,6 @@ export function App() {
   useEffect(() => {
     const target = `#${tab}`;
     if (window.location.hash !== target) history.replaceState(null, "", target);
-  }, [tab]);
-
-  // The glass pill stretches as it travels to the new tab, then settles.
-  useEffect(() => {
-    if (firstTab.current) {
-      firstTab.current = false;
-      return;
-    }
-    const pill = indicatorRef.current;
-    if (!pill || typeof pill.animate !== "function") return;
-    if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
-    pill.animate([{ scale: "1 1" }, { scale: "1.14 0.92", offset: 0.35 }, { scale: "1 1" }], {
-      duration: 460,
-      easing: "ease-out",
-    });
   }, [tab]);
 
   // Changes saved in another tab or window show up here too.
@@ -97,36 +80,17 @@ export function App() {
 
   const onAdd = () => setShowingAdd(true);
 
-  const tabbarStyle = { "--tab-index": tabs.findIndex((item) => item.id === tab), "--tab-count": tabs.length } as CSSProperties;
-
   return (
     <div className="app">
       <div className="scroll-edge" aria-hidden="true" />
-      <nav className="tabbar" role="tablist" aria-label="Fridgely" style={tabbarStyle}>
-        <div className="brand" aria-hidden="true">
-          <img src="./icons/icon-192.png" alt="" />
-          Fridgely
-        </div>
-        <span className="tab-indicator" ref={indicatorRef} aria-hidden="true" />
-        {tabs.map((item) => (
-          <button
-            key={item.id}
-            type="button"
-            role="tab"
-            id={`tab-${item.id}`}
-            aria-selected={tab === item.id}
-            aria-controls={`panel-${item.id}`}
-            className="tab"
-            onClick={() => {
-              setTab(item.id);
-              window.scrollTo({ top: 0 });
-            }}
-          >
-            <Icon name={item.icon} size={22} />
-            <span>{item.title}</span>
-          </button>
-        ))}
-      </nav>
+      <TabBar
+        tabs={tabs}
+        selected={tab}
+        onSelect={(id) => {
+          setTab(id);
+          window.scrollTo({ top: 0 });
+        }}
+      />
       <div className="tab-panel" role="tabpanel" id={`panel-${tab}`} aria-labelledby={`tab-${tab}`}>
         {tab === "today" ? <TodayView onAdd={onAdd} /> : null}
         {tab === "fridge" ? <FridgeView onAdd={onAdd} /> : null}

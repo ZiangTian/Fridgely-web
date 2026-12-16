@@ -39,15 +39,20 @@
 
   /* Liquid glass: a light, saturated blur with a bright rim where light catches the
      edge, a soft sheen across the top, and a hairline so it reads on the cream. */
-  --glass: rgba(255, 255, 255, 0.6);
+  --glass: rgba(255, 255, 255, 0.46);
   --glass-border: rgba(255, 255, 255, 0.6);
-  --glass-blur: blur(16px) saturate(1.8);
+  --glass-blur: blur(12px) saturate(1.9) brightness(1.05);
   --glass-rim: rgba(255, 255, 255, 0.95);
   --glass-rim-soft: rgba(255, 255, 255, 0.12);
   --glass-sheen: linear-gradient(to bottom, rgba(255, 255, 255, 0.28), rgba(255, 255, 255, 0) 60%);
   --glass-edge: rgba(70, 60, 30, 0.1);
-  --glass-shadow: 0 0 0 0.5px var(--glass-edge), 0 6px 22px rgba(40, 36, 20, 0.1), 0 1px 3px rgba(40, 36, 20, 0.06);
-  --glass-pill: color-mix(in srgb, var(--accent) 14%, rgba(255, 255, 255, 0.4));
+  /* Light bends at a real glass edge, so the edges glow faintly from inside. */
+  --glass-shadow:
+    0 0 0 0.5px var(--glass-edge), 0 8px 24px rgba(40, 36, 20, 0.12), 0 1px 3px rgba(40, 36, 20, 0.06),
+    inset 0 0 8px rgba(255, 255, 255, 0.5);
+  --glass-pill: color-mix(in srgb, var(--accent) 24%, rgba(255, 255, 255, 0.35));
+  /* The selection pill while it travels: nearly clear, faintly tinted. */
+  --glass-drop: color-mix(in srgb, var(--accent) 10%, rgba(255, 255, 255, 0.28));
   --sheet-glass: color-mix(in srgb, var(--canvas) 93%, transparent);
   --shadow: 0 8px 28px rgba(40, 36, 20, 0.12);
   --scrim: rgba(20, 22, 18, 0.32);
@@ -104,14 +109,15 @@
     --tint-3: #29253a;
     --tint-4: #1c2a31;
 
-    --glass: rgba(40, 45, 38, 0.6);
+    --glass: rgba(38, 42, 36, 0.5);
     --glass-border: rgba(255, 255, 255, 0.08);
     --glass-rim: rgba(255, 255, 255, 0.34);
     --glass-rim-soft: rgba(255, 255, 255, 0.04);
     --glass-sheen: linear-gradient(to bottom, rgba(255, 255, 255, 0.07), rgba(255, 255, 255, 0) 60%);
     --glass-edge: rgba(0, 0, 0, 0.45);
-    --glass-shadow: 0 0 0 0.5px var(--glass-edge), 0 8px 26px rgba(0, 0, 0, 0.42);
-    --glass-pill: color-mix(in srgb, var(--accent) 18%, rgba(255, 255, 255, 0.06));
+    --glass-shadow: 0 0 0 0.5px var(--glass-edge), 0 8px 26px rgba(0, 0, 0, 0.42), inset 0 0 8px rgba(255, 255, 255, 0.07);
+    --glass-pill: color-mix(in srgb, var(--accent) 26%, rgba(255, 255, 255, 0.08));
+    --glass-drop: color-mix(in srgb, var(--accent) 12%, rgba(255, 255, 255, 0.1));
     --shadow: 0 8px 28px rgba(0, 0, 0, 0.45);
     --scrim: rgba(0, 0, 0, 0.5);
   }

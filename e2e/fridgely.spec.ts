@@ -541,3 +541,27 @@ test.describe("on a touch screen", () => {
     await expect(topSheet(page).locator(".nav-page .sheet-body")).toHaveAttribute("style", /^$|transform: none/);
   });
 });
+
+test("dragging along the tab bar picks the tab under the finger", async ({ page }) => {
+  await launch(page);
+  const today = await page.getByRole("tab", { name: "Today" }).boundingBox();
+  const recipes = await page.getByRole("tab", { name: "Recipes" }).boundingBox();
+  if (!today || !recipes) throw new Error("tab bar not visible");
+  const y = today.y + today.height / 2;
+  await page.mouse.move(today.x + today.width / 2, y);
+  await page.mouse.down();
+  for (let step = 1; step <= 12; step++) await page.mouse.move(today.x + today.width / 2 + ((recipes.x - today.x) * step) / 12, y);
+  await page.mouse.up();
+  await expect(page.getByRole("tab", { name: "Recipes" })).toHaveAttribute("aria-selected", "true");
+  await expect(page.getByRole("heading", { level: 1, name: "Recipes" })).toBeVisible();
+});
+
+test("arrow keys move between tabs", async ({ page }) => {
+  await launch(page);
+  await page.getByRole("tab", { name: "Today" }).focus();
+  await page.keyboard.press("ArrowRight");
+  await expect(page.getByRole("tab", { name: "Fridge" })).toBeFocused();
+  await expect(page.getByRole("heading", { level: 1, name: "Fridge" })).toBeVisible();
+  await page.keyboard.press("ArrowLeft");
+  await expect(page.getByRole("heading", { level: 1, name: "Today" })).toBeVisible();
+});
