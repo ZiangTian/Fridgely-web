@@ -119,11 +119,12 @@ describe("merging two kitchens", () => {
     expect(merged.stamps.deleted.kale).toBeUndefined();
   });
 
-  it("settles ties the same way whichever side merges", () => {
-    const a = kitchenWith("Kale");
-    const b = kitchenWith("Kale");
-    b.foodItems[0].notes = "curly";
-    expect(fingerprint(mergeKitchens(a, b, Date.now()))).toBe(fingerprint(mergeKitchens(b, a, Date.now())));
+  it("settles a tie in favour of the version already in Dropbox", () => {
+    const local = kitchenWith("Kale");
+    const remote = kitchenWith("Kale");
+    remote.foodItems[0].notes = "curly";
+    expect(mergeKitchens(local, remote, Date.now()).foodItems[0].notes).toBe("curly");
+    expect(mergeKitchens(remote, local, Date.now()).foodItems[0].notes).toBe("");
   });
 
   it("forgets very old deletions", () => {
@@ -166,6 +167,8 @@ class FakeDropbox {
   private tokens = 0;
   /** Lets a test change the file between another device's download and upload. */
   beforeUpload: (() => void) | null = null;
+  /** A permission the Dropbox app hasn't been given in the App Console. */
+  appLacksScope: string | null = null;
 
   fetch = async (input: RequestInfo | URL, init: RequestInit = {}): Promise<Response> => {
     const url = String(input);
@@ -181,6 +184,13 @@ class FakeDropbox {
     }
     if (!headers.get("Authorization")?.startsWith("Bearer token-")) return json({ error_summary: "invalid_access_token/" }, 401);
     if (url.endsWith("/2/users/get_current_account")) return json({ name: { display_name: "Sam" }, email: "sam@example.com" });
+    if (this.appLacksScope && url.includes("/2/files/")) {
+      const endpoint = url.split("/2/")[1];
+      return new Response(
+        `Error in call to API function "${endpoint}": Your app is not permitted to access this endpoint because it does not have the required scope '${this.appLacksScope}'. The owner of the app can enable the scope for the app using the Permissions tab on the App Console.`,
+        { status: 400, headers: { "Content-Type": "text/plain; charset=utf-8" } },
+      );
+    }
     if (url.endsWith("/2/auth/token/revoke")) {
       this.revoked += 1;
       return json(null);
@@ -251,6 +261,27 @@ describe("the Dropbox client", () => {
     await client.finishSignIn("good-code");
     later(5 * 60 * 60 * 1000);
     expect(await client.revision(SYNC_PATH)).toBeNull();
+  });
+
+  it("says which setting to change when the Dropbox app lacks a permission", async () => {
+    const dropbox = new FakeDropbox();
+    dropbox.appLacksScope = "files.metadata.read";
+    const phone = device(dropbox);
+    await connect(phone);
+    expect(phone.sync.state.phase).toBe("error");
+    expect(phone.sync.state.message).toMatch(/Permissions tab.*files\.metadata\.read.*Submit/);
+  });
+
+  it("passes on Dropbox's own explanation of other refusals", async () => {
+    const client = new DropboxClient(null, (async (input: RequestInfo | URL, init?: RequestInit) => {
+      if (String(input).endsWith("/oauth2/token")) return new Response(JSON.stringify({ access_token: "token-1", expires_in: 14400, refresh_token: "r" }), { status: 200 });
+      if (String(input).endsWith("get_current_account")) return new Response(JSON.stringify({ name: { display_name: "Sam" }, email: "" }), { status: 200 });
+      void init;
+      return new Response('Error in call to API function "files/get_metadata": request body: path: not a valid path', { status: 400 });
+    }) as typeof fetch);
+    await client.prepareSignIn();
+    await client.finishSignIn("good-code");
+    await expect(client.revision(SYNC_PATH)).rejects.toThrow("Dropbox said: request body: path: not a valid path");
   });
 
   it("reports a conflict instead of overwriting another device's save", async () => {

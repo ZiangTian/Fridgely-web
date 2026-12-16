@@ -3,8 +3,9 @@ import { Preferences, type SyncedSettings } from "../model/services";
 import { DELETION_MEMORY_MS, decodeData, recordCollections, type KitchenData, type SavedRecipe } from "../model/store";
 
 // Merging two copies of the kitchen, record by record. The newer version of each record
-// wins; a deletion wins over any version older than it. Ties are broken the same way on
-// every device, so two devices always end up with the same kitchen.
+// wins; a deletion wins over any version older than it; on a tie the version already in
+// Dropbox wins, so every device settles on the same kitchen. These rules are the sync
+// contract shared with the iOS app, so they stay simple enough to follow exactly there.
 
 type AnyRecord = { id: string };
 
@@ -27,8 +28,7 @@ export function mergeKitchens(local: KitchenData, remote: KitchenData, now: numb
       let record: AnyRecord;
       let time: number;
       if (a && b) {
-        if (aTime !== bTime) [record, time] = aTime > bTime ? [a, aTime] : [b, bTime];
-        else [record, time] = [JSON.stringify(a) >= JSON.stringify(b) ? a : b, aTime];
+        [record, time] = aTime > bTime ? [a, aTime] : [b, bTime];
       } else if (a) [record, time] = [a, aTime];
       else [record, time] = [b as AnyRecord, bTime];
 
@@ -47,10 +47,9 @@ export function mergeKitchens(local: KitchenData, remote: KitchenData, now: numb
   return merged;
 }
 
-/** The settings changed most recently; untouched ones lose, and ties settle the same everywhere. */
+/** The settings changed most recently; on a tie, the ones already in Dropbox. */
 export function mergeSettings(local: SyncedSettings, remote: SyncedSettings): SyncedSettings {
-  if (local.syncedChangedAt !== remote.syncedChangedAt) return local.syncedChangedAt > remote.syncedChangedAt ? local : remote;
-  return JSON.stringify(local) >= JSON.stringify(remote) ? local : remote;
+  return local.syncedChangedAt > remote.syncedChangedAt ? local : remote;
 }
 
 /** A stable summary of a kitchen's content, to tell whether two copies differ. */

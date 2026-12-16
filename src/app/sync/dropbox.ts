@@ -35,7 +35,8 @@ interface PendingSignIn {
   createdAt: number;
 }
 
-export type DropboxErrorKind = "offline" | "signedOut" | "badCode" | "conflict" | "other";
+/** `setup`: Fridgely's Dropbox app is missing a permission in the App Console. */
+export type DropboxErrorKind = "offline" | "signedOut" | "badCode" | "conflict" | "setup" | "other";
 
 export class DropboxError extends Error {
   constructor(
@@ -273,12 +274,7 @@ export class DropboxClient {
       this.send(url, { ...init, headers: { ...(init.headers as Record<string, string>), Authorization: `Bearer ${token}` } });
     let response = await attempt(await this.accessToken());
     if (response.status === 401) {
-      if ((await errorSummary(response.clone())).startsWith("missing_scope")) {
-        throw new DropboxError(
-          "other",
-          "Fridgely's Dropbox app is missing a permission. Turn on files.content.read and files.content.write in the Dropbox App Console, then disconnect and connect again.",
-        );
-      }
+      if ((await errorSummary(response.clone())).startsWith("missing_scope")) throw new DropboxError("setup", PERMISSIONS_HELP);
       if (this.auth) this.auth.accessToken = null;
       response = await attempt(await this.accessToken());
     }
@@ -344,9 +340,26 @@ async function errorSummary(response: Response): Promise<string> {
   }
 }
 
+/** What to do when the Dropbox app lacks the permissions Fridgely needs. */
+const PERMISSIONS_HELP =
+  "Fridgely's Dropbox app needs more permissions. In the Dropbox App Console, open the app's Permissions tab, tick files.metadata.read, files.content.read and files.content.write, press Submit, then disconnect and connect again here.";
+
+/**
+ * Dropbox explains a refused request in plain text, for example that the app lacks a
+ * permission ("...does not have the required scope 'files.metadata.read'..."). Passes that
+ * on instead of a bare status code.
+ */
 async function failure(response: Response): Promise<DropboxError> {
   if (response.status === 429 || response.status >= 500) return new DropboxError("offline", "Dropbox is busy right now.");
-  return new DropboxError("other", `Dropbox answered ${response.status}.`);
+  let text = "";
+  try {
+    text = (await response.text()).trim();
+  } catch {
+    // No explanation.
+  }
+  if (/required scope|missing_scope|not permitted to access this endpoint/i.test(text)) return new DropboxError("setup", PERMISSIONS_HELP);
+  const detail = text.replace(/^Error in call to API function "[^"]*":\s*/, "").slice(0, 200);
+  return new DropboxError("other", detail ? `Dropbox said: ${detail}` : `Dropbox answered ${response.status}.`);
 }
 
 function base64url(bytes: Uint8Array): string {
