@@ -2,8 +2,7 @@ import { useState } from "react";
 import { ExpiryStatus, StorageLocationCases } from "../../../core";
 import { useApp } from "../../AppContext";
 import { Copy } from "../../design/copy";
-import { Icon } from "../../design/Icon";
-import { Button, EmptyState, MenuButton, Row, Screen, Section, ToolbarButton, type MenuItem } from "../../design/ui";
+import { Button, EmptyState, MenuButton, Row, Screen, SearchField, Section, ToolbarButton, type MenuItem } from "../../design/ui";
 import { FoodGroupCases, foodGroup, foodGroupTitle, sortByExpiry, type FoodGroup } from "../../model/helpers";
 import type { FoodItem } from "../../model/store";
 import { IconPickerSheet } from "../iconPicker/IconPickerSheet";
@@ -79,17 +78,7 @@ export function FridgeView({ onAdd }: { onAdd: () => void }) {
       }
     >
       {items.length > 0 ? (
-        <div className="search-field">
-          <Icon name="search" size={18} />
-          <input
-            type="search"
-            value={search}
-            onChange={(event) => setSearch(event.target.value)}
-            placeholder="Search your kitchen"
-            aria-label="Search your kitchen"
-            enterKeyHint="search"
-          />
-        </div>
+        <SearchField value={search} onChange={setSearch} placeholder="Search your kitchen" />
       ) : null}
 
       {items.length === 0 ? (

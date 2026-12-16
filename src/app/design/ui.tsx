@@ -11,6 +11,7 @@ import {
   type ReactNode,
 } from "react";
 import { createPortal } from "react-dom";
+import { haptic, selectionHaptic, supportsSwitch } from "./haptics";
 import { Icon, type IconName } from "./Icon";
 
 const cx = (...names: (string | false | null | undefined)[]) => names.filter(Boolean).join(" ");
@@ -1587,6 +1588,14 @@ export function Button({
   );
 }
 
+/**
+ * Where Safari can make the checkbox a native switch, it does: the look stays ours, and
+ * on iPhone the system plays its own haptic tick when it flips.
+ */
+const markNativeSwitch = (input: HTMLInputElement | null) => {
+  if (input && supportsSwitch()) input.setAttribute("switch", "");
+};
+
 /** An on/off switch with its label, as a full row. */
 export function ToggleRow({
   label,
@@ -1608,13 +1617,102 @@ export function ToggleRow({
       </label>
       <input
         id={id}
+        ref={markNativeSwitch}
         type="checkbox"
         role="switch"
         className="switch"
         checked={checked}
-        onChange={(event) => onChange(event.target.checked)}
+        onChange={(event) => {
+          if (!supportsSwitch()) haptic();
+          onChange(event.target.checked);
+        }}
       />
     </div>
+  );
+}
+
+/** How long a stepper button is held before it starts repeating, and how fast it gets. */
+const REPEAT_DELAY = 450;
+const REPEAT_FIRST = 170;
+const REPEAT_FASTEST = 40;
+
+/**
+ * One half of a stepper. A tap steps once; holding it steps again and again, faster the
+ * longer it's held, until it's let go or the value reaches its end.
+ */
+function StepperButton({
+  label,
+  glyph,
+  disabled,
+  onStep,
+}: {
+  label: string;
+  glyph: string;
+  disabled: boolean;
+  /** Steps once; returns false when there's no further to go. */
+  onStep: () => boolean;
+}) {
+  const timer = useRef<number | null>(null);
+  const repeatedAt = useRef(-Infinity);
+  const stepRef = useRef(onStep);
+  stepRef.current = onStep;
+
+  const stop = useCallback(() => {
+    if (timer.current !== null) {
+      window.clearTimeout(timer.current);
+      timer.current = null;
+    }
+  }, []);
+
+  useEffect(() => stop, [stop]);
+  useEffect(() => {
+    if (disabled) stop();
+  }, [disabled, stop]);
+
+  const onPointerDown = (event: React.PointerEvent) => {
+    if (event.button !== 0 || disabled) return;
+    stop();
+    let repeated = false;
+    let interval = REPEAT_FIRST;
+    const tick = () => {
+      repeated = true;
+      if (!stepRef.current()) {
+        timer.current = null;
+        return;
+      }
+      interval = Math.max(REPEAT_FASTEST, interval * 0.84);
+      timer.current = window.setTimeout(tick, interval);
+    };
+    timer.current = window.setTimeout(tick, REPEAT_DELAY);
+    const end = () => {
+      stop();
+      // The click that follows a hold shouldn't add one more step.
+      if (repeated) repeatedAt.current = performance.now();
+      window.removeEventListener("pointerup", end);
+      window.removeEventListener("pointercancel", end);
+    };
+    window.addEventListener("pointerup", end);
+    window.addEventListener("pointercancel", end);
+  };
+
+  return (
+    <button
+      type="button"
+      disabled={disabled}
+      aria-label={label}
+      onPointerDown={onPointerDown}
+      onPointerLeave={stop}
+      onContextMenu={(event) => event.preventDefault()}
+      onClick={() => {
+        if (performance.now() - repeatedAt.current < 600) {
+          repeatedAt.current = -Infinity;
+          return;
+        }
+        stepRef.current();
+      }}
+    >
+      <span aria-hidden="true">{glyph}</span>
+    </button>
   );
 }
 
@@ -1634,25 +1732,40 @@ export function Stepper({
   children: ReactNode;
   label: string;
 }) {
+  // Held buttons step faster than the screen re-renders, so the latest value lives here.
+  const current = useRef(value);
+  current.current = value;
+  const changeRef = useRef(onChange);
+  changeRef.current = onChange;
+
+  const step = (delta: number) => {
+    const next = Math.min(max, Math.max(min, current.current + delta));
+    if (next === current.current) return false;
+    current.current = next;
+    haptic();
+    changeRef.current(next);
+    return next > min && next < max;
+  };
+
   return (
     <div className="row stepper-row">
       <span className="stepper-label" aria-live="polite">
         {children}
       </span>
       <span className="stepper" role="group" aria-label={label}>
-        <button type="button" onClick={() => onChange(Math.max(min, value - 1))} disabled={value <= min} aria-label={`Fewer: ${label}`}>
-          <span aria-hidden="true">−</span>
-        </button>
+        <StepperButton label={`Fewer: ${label}`} glyph="−" disabled={value <= min} onStep={() => step(-1)} />
         <span className="stepper-divider" aria-hidden="true" />
-        <button type="button" onClick={() => onChange(Math.min(max, value + 1))} disabled={value >= max} aria-label={`More: ${label}`}>
-          <span aria-hidden="true">+</span>
-        </button>
+        <StepperButton label={`More: ${label}`} glyph="+" disabled={value >= max} onStep={() => step(1)} />
       </span>
     </div>
   );
 }
 
-/** A segmented control. */
+/**
+ * A segmented control. One thumb slides between the choices; it can also be pressed and
+ * dragged across them, as on iPhone. The choices are radio buttons underneath, so arrow
+ * keys and screen readers work as usual.
+ */
 export function Segmented<T extends string>({
   value,
   options,
@@ -1665,20 +1778,107 @@ export function Segmented<T extends string>({
   label: string;
 }) {
   const name = useId();
+  const container = useRef<HTMLDivElement>(null);
+  const thumb = useRef<HTMLSpanElement>(null);
+  const selected = Math.max(0, options.findIndex((option) => option.value === value));
+  /** Where the thumb is while a finger drags it, in pixels from the first segment. */
+  const [dragX, setDragX] = useState<number | null>(null);
+  const [pressed, setPressed] = useState(false);
+  const gesture = useRef<{ pointer: number; startX: number; moved: boolean; over: number } | null>(null);
+  /** Until when a click is the end of a drag rather than a tap of its own. */
+  const swallowClicksUntil = useRef(-Infinity);
+
+  const choose = (index: number) => {
+    const option = options[index];
+    if (!option || option.value === value) return;
+    selectionHaptic();
+    onChange(option.value);
+  };
+
+  /** The thumb's travel: its width is one segment, and it can go from the first to the last. */
+  const geometry = () => {
+    const width = thumb.current?.offsetWidth ?? 0;
+    return { width, max: width * (options.length - 1) };
+  };
+
+  const finish = (commit: boolean) => {
+    const state = gesture.current;
+    gesture.current = null;
+    setPressed(false);
+    setDragX(null);
+    if (!state?.moved) return;
+    swallowClicksUntil.current = performance.now() + 400;
+    if (commit) {
+      const option = options[state.over];
+      if (option && option.value !== value) onChange(option.value);
+    }
+  };
+
   return (
-    <div className="segmented" role="radiogroup" aria-label={label}>
-      {options.map((option) => (
-        <label key={option.value} className={cx("segment", value === option.value && "is-selected")}>
+    <div
+      ref={container}
+      className={cx("segmented", pressed && "is-pressed", dragX !== null && "is-dragging")}
+      role="radiogroup"
+      aria-label={label}
+      style={{ "--segment-count": options.length, "--segment-index": selected } as CSSProperties}
+      onPointerDown={(event) => {
+        if (event.button !== 0) return;
+        const segment = (event.target as Element).closest<HTMLElement>(".segment");
+        if (!segment || Number(segment.dataset.index) !== selected) return;
+        // Pressing the selected choice picks up the thumb.
+        gesture.current = { pointer: event.pointerId, startX: event.clientX, moved: false, over: selected };
+        setPressed(true);
+      }}
+      onPointerMove={(event) => {
+        const state = gesture.current;
+        if (!state || state.pointer !== event.pointerId) return;
+        const dx = event.clientX - state.startX;
+        if (!state.moved) {
+          if (Math.abs(dx) < 4) return;
+          state.moved = true;
+          container.current?.setPointerCapture?.(event.pointerId);
+        }
+        const { width, max } = geometry();
+        if (width === 0) return;
+        const x = Math.max(0, Math.min(max, selected * width + dx));
+        setDragX(x);
+        const over = Math.round(x / width);
+        if (over !== state.over) {
+          state.over = over;
+          selectionHaptic();
+        }
+      }}
+      onPointerUp={(event) => {
+        if (gesture.current?.pointer === event.pointerId) finish(true);
+      }}
+      onPointerCancel={(event) => {
+        if (gesture.current?.pointer === event.pointerId) finish(false);
+      }}
+      onClickCapture={(event) => {
+        // The drag already chose; the click it ends with mustn't choose again.
+        if (performance.now() < swallowClicksUntil.current) {
+          swallowClicksUntil.current = -Infinity;
+          event.preventDefault();
+          event.stopPropagation();
+        }
+      }}
+    >
+      <span className="segmented-thumb" ref={thumb} aria-hidden="true" style={dragX !== null ? { translate: `${dragX}px 0` } : undefined} />
+      {options.map((option, index) => (
+        <label key={option.value} className={cx("segment", index === selected && "is-selected")} data-index={index}>
           <input
             type="radio"
             name={name}
             value={option.value}
             checked={value === option.value}
-            onChange={() => onChange(option.value)}
+            onChange={() => choose(index)}
             className="visually-hidden"
           />
           {option.icon ? <Icon name={option.icon} size={16} /> : null}
-          <span>{option.title}</span>
+          {/* Holds room for the bold title, so choosing never shifts the text. */}
+          <span className="segment-title" data-title={option.title}>
+            {option.title}
+          </span>
         </label>
       ))}
     </div>
@@ -1883,6 +2083,97 @@ export function FieldRow({
           }}
         />
       )}
+    </div>
+  );
+}
+
+/** Pressing these buttons leaves the keyboard up: the field keeps its focus. */
+const keepFieldFocus = (event: React.SyntheticEvent) => event.preventDefault();
+
+/**
+ * A search field like the system one: a magnifier, a clear button once there's text, and
+ * Cancel sliding in beside it while it's in use. Cancel empties it and puts the keyboard
+ * away.
+ */
+export function SearchField({
+  value,
+  onChange,
+  placeholder,
+  label = placeholder,
+}: {
+  value: string;
+  onChange: (value: string) => void;
+  placeholder: string;
+  label?: string;
+}) {
+  const bar = useRef<HTMLDivElement>(null);
+  const input = useRef<HTMLInputElement>(null);
+  const cancelButton = useRef<HTMLButtonElement>(null);
+  const [focused, setFocused] = useState(false);
+  // Like the system search, it stays in use while there's text, even with the keyboard away.
+  const active = focused || value !== "";
+
+  // The field makes exactly as much room as Cancel needs, in whatever font it ends up in.
+  useLayoutEffect(() => {
+    const width = cancelButton.current?.offsetWidth;
+    if (width) bar.current?.style.setProperty("--search-cancel-width", `${width}px`);
+  }, []);
+
+  const cancel = () => {
+    onChange("");
+    input.current?.blur();
+    setFocused(false);
+  };
+
+  return (
+    <div ref={bar} className={cx("search-bar", active && "is-active")}>
+      <div className="search-field" onClick={() => input.current?.focus()}>
+        <Icon name="search" size={18} />
+        <input
+          ref={input}
+          type="search"
+          value={value}
+          onChange={(event) => onChange(event.target.value)}
+          placeholder={placeholder}
+          aria-label={label}
+          enterKeyHint="search"
+          autoComplete="off"
+          autoCorrect="off"
+          spellCheck={false}
+          onFocus={() => setFocused(true)}
+          onBlur={() => setFocused(false)}
+          onKeyDown={(event) => {
+            if (event.nativeEvent.isComposing) return;
+            if (event.key === "Escape") {
+              event.preventDefault();
+              if (value !== "") onChange("");
+              else event.currentTarget.blur();
+            } else if (event.key === "Enter" && window.matchMedia("(pointer: coarse)").matches) {
+              // The Search key puts the keyboard away and leaves the results showing.
+              event.currentTarget.blur();
+            }
+          }}
+        />
+        {value !== "" ? (
+          <button
+            type="button"
+            className="search-clear"
+            aria-label="Clear search"
+            onPointerDown={keepFieldFocus}
+            onMouseDown={keepFieldFocus}
+            onClick={(event) => {
+              event.stopPropagation();
+              onChange("");
+              input.current?.focus();
+            }}
+          >
+            <Icon name="xCircle" size={18} />
+          </button>
+        ) : null}
+      </div>
+      <button ref={cancelButton} type="button" className="search-cancel" onPointerDown={keepFieldFocus} onMouseDown={keepFieldFocus} onClick={cancel}>
+        Cancel
+      </button>
     </div>
   );
 }

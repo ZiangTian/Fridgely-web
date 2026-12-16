@@ -3,8 +3,7 @@ import { CuisineCases, RecipeMatcher, type Cuisine, type RecipeMatch } from "../
 import { useApp } from "../../AppContext";
 import { Copy } from "../../design/copy";
 import { DishTile } from "../../design/food";
-import { Icon } from "../../design/Icon";
-import { Button, EmptyState, FilterChip, MenuButton, Row, Screen, Section, SwipeRow } from "../../design/ui";
+import { Button, EmptyState, FilterChip, MenuButton, Row, Screen, SearchField, Section, SwipeRow } from "../../design/ui";
 import { snapshot, sortByExpiry } from "../../model/helpers";
 import { RecipeSeeder } from "../../model/seeding";
 import type { SavedRecipe } from "../../model/store";
@@ -98,17 +97,7 @@ export function RecipesView() {
         </EmptyState>
       ) : (
         <>
-          <div className="search-field">
-            <Icon name="search" size={18} />
-            <input
-              type="search"
-              value={search}
-              onChange={(event) => setSearch(event.target.value)}
-              placeholder="Search recipes"
-              aria-label="Search recipes"
-              enterKeyHint="search"
-            />
-          </div>
+          <SearchField value={search} onChange={setSearch} placeholder="Search recipes" />
 
           {/* The chips stay put even when nothing matches, so there's always a way back. */}
           <div className="chip-scroller" role="group" aria-label="Filter recipes">
