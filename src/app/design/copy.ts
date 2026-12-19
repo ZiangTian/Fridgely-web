@@ -278,6 +278,19 @@ export const Copy = {
     return count === 1 ? "Put 1 item away" : `Put ${count} items away`;
   },
 
+  fridgeScanPromptHint(itemCount: number): string {
+    const kitchen =
+      itemCount === 0
+        ? "Your kitchen is empty, so everything in the photos is added."
+        : `The prompt includes what's in your kitchen (${plural(itemCount, "item", "items")}), so the assistant can match what it sees.`;
+    return `Take a photo of each shelf, the door and the drawers. ${kitchen} Paste it into the assistant, attach the photos, then copy the whole reply.`;
+  },
+
+  fridgeUpdateCount(count: number): string {
+    if (count === 0) return "Nothing to update";
+    return count === 1 ? "Make 1 change" : `Make ${count} changes`;
+  },
+
   /** "$3.49" in the user's currency. */
   price(value: number): string {
     return currency.format(value);

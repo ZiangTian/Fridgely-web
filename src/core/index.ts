@@ -102,6 +102,15 @@ export {
 } from "./domain/ShoppingAdvisor";
 
 export { AssistantRecipeFormat, type RecipeTextImport } from "./formats/AssistantRecipeFormat";
+export { AssistantReply } from "./formats/AssistantReply";
+export {
+  FridgePhotoFormat,
+  FridgePhotoLine,
+  FridgeScanEntry,
+  FridgeScanPlan,
+  KitchenItemSnapshot,
+  type FridgeScanEntryKind,
+} from "./formats/FridgePhotoFormat";
 export {
   ReceiptFormat,
   ReceiptLine,

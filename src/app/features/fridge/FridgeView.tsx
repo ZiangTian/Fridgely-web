@@ -2,6 +2,7 @@ import { useState } from "react";
 import { ExpiryStatus, StorageLocationCases } from "../../../core";
 import { useApp } from "../../AppContext";
 import { Copy } from "../../design/copy";
+import { Icon } from "../../design/Icon";
 import { Button, EmptyState, MenuButton, Row, Screen, SearchField, Section, ToolbarButton, type MenuItem } from "../../design/ui";
 import { FoodGroupCases, foodGroup, foodGroupTitle, sortByExpiry, type FoodGroup } from "../../model/helpers";
 import type { FoodItem } from "../../model/store";
@@ -9,6 +10,7 @@ import { IconPickerSheet } from "../iconPicker/IconPickerSheet";
 import { EditItemSheet } from "./EditItemSheet";
 import { FoodActions, FoodRow } from "./FoodRow";
 import { FridgeGuideSheet } from "./FridgeGuideSheet";
+import { FridgeScanSheet } from "./FridgeScanSheet";
 
 /** Everything in the kitchen, grouped by urgency by default. */
 export function FridgeView({ onAdd }: { onAdd: () => void }) {
@@ -16,6 +18,7 @@ export function FridgeView({ onAdd }: { onAdd: () => void }) {
   const [search, setSearch] = useState("");
   const [shownGroup, setShownGroup] = useState<FoodGroup | null>(null);
   const [showingGuide, setShowingGuide] = useState(false);
+  const [showingScan, setShowingScan] = useState(false);
   const [editing, setEditing] = useState<string | null>(null);
   const [iconFor, setIconFor] = useState<FoodItem | null>(null);
 
@@ -86,6 +89,7 @@ export function FridgeView({ onAdd }: { onAdd: () => void }) {
           <Button variant="prominent" onClick={onAdd}>
             Add food
           </Button>
+          <Button onClick={() => setShowingScan(true)}>Scan your fridge</Button>
         </EmptyState>
       ) : filtered.length === 0 && activeGroup ? (
         // A filter left nothing: say so and offer the way back.
@@ -111,9 +115,24 @@ export function FridgeView({ onAdd }: { onAdd: () => void }) {
         StorageLocationCases.map((location) => section(Copy.location(location), filtered.filter((item) => item.location === location), false))
       )}
 
+      {/* Room under the last row for the floating scan button. */}
+      <div className="fab-room" aria-hidden="true" />
+
+      {/* Floats over the list: photos of the fridge, read by an assistant, fill the kitchen in. */}
+      <button
+        type="button"
+        className="fab"
+        onClick={() => setShowingScan(true)}
+        aria-label="Scan your fridge"
+        title="Scan your fridge: photos of your fridge, read by an assistant, update your kitchen"
+      >
+        <Icon name="cameraViewfinder" size={28} />
+      </button>
+
       {editingItem ? <EditItemSheet item={editingItem} onClose={() => setEditing(null)} /> : null}
       {iconFor ? <IconPickerSheet name={iconFor.name} category={iconFor.category} onClose={() => setIconFor(null)} /> : null}
       {showingGuide ? <FridgeGuideSheet onClose={() => setShowingGuide(false)} /> : null}
+      {showingScan ? <FridgeScanSheet onClose={() => setShowingScan(false)} /> : null}
     </Screen>
   );
 }

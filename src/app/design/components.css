@@ -280,7 +280,8 @@
 .tabbar::after,
 .toolbar-button::after,
 .button-glass::after,
-.toast::after {
+.toast::after,
+.fab::after {
   content: "";
   position: absolute;
   inset: 0;

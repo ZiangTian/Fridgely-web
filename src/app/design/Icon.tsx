@@ -192,6 +192,21 @@ const paths: Record<string, ReactNode> = {
   ),
   close: <path d="M6.5 6.5l11 11M17.5 6.5l-11 11" />,
   cloud: <path d="M7.2 18.5h10.3a4 4 0 0 0 .5-7.97 6 6 0 0 0-11.5-1.4A4.75 4.75 0 0 0 7.2 18.5z" />,
+  // A camera inside the corners of a viewfinder: photos read into the kitchen.
+  cameraViewfinder: (
+    <>
+      <path d="M4 8.5V6.5A2.5 2.5 0 0 1 6.5 4h2M15.5 4h2A2.5 2.5 0 0 1 20 6.5v2M20 15.5v2a2.5 2.5 0 0 1-2.5 2.5h-2M8.5 20h-2A2.5 2.5 0 0 1 4 17.5v-2" />
+      <path d="M8 10.6c0-.6.5-1.1 1.1-1.1h1l.8-1.3h2.2l.8 1.3h1c.6 0 1.1.5 1.1 1.1v4.3c0 .6-.5 1.1-1.1 1.1H9.1c-.6 0-1.1-.5-1.1-1.1z" />
+      <circle cx="12" cy="12.6" r="1.7" />
+    </>
+  ),
+  // Lines of text inside the corners of a viewfinder: a reply being read.
+  textViewfinder: (
+    <>
+      <path d="M4 8.5V6.5A2.5 2.5 0 0 1 6.5 4h2M15.5 4h2A2.5 2.5 0 0 1 20 6.5v2M20 15.5v2a2.5 2.5 0 0 1-2.5 2.5h-2M8.5 20h-2A2.5 2.5 0 0 1 4 17.5v-2" />
+      <path d="M8.5 9.5h7M8.5 12h7M8.5 14.5h4.5" />
+    </>
+  ),
   sync: (
     <>
       <path d="M19.2 9.5A7.75 7.75 0 0 0 5.6 7.4L4.5 8.8" />

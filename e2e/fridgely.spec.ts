@@ -565,3 +565,44 @@ test("arrow keys move between tabs", async ({ page }) => {
   await page.keyboard.press("ArrowLeft");
   await expect(page.getByRole("heading", { level: 1, name: "Today" })).toBeVisible();
 });
+
+test("photos of the fridge add new food, update counts, and remove what's gone only if ticked", async ({ page }) => {
+  await launch(page, { tab: "fridge" });
+  await page.getByRole("button", { name: "Scan your fridge" }).click();
+  const sheet = topSheet(page);
+  await expect(sheet.getByRole("heading", { name: "Scan your fridge" })).toBeVisible();
+  await sheet.getByRole("textbox", { name: "Paste the reply here" }).fill(
+    [
+      "```",
+      "FRIDGELY FRIDGE",
+      "Items:",
+      "- Eggs | 6 | count | fridge | no | Egg",
+      "- Milk | 1 | count | fridge | yes | Milk",
+      "- Butter | 1 | count | fridge | no | -",
+      "- Cheddar | 1 | count | fridge | yes | -",
+      "END",
+      "```",
+    ].join("\n"),
+  );
+  await sheet.getByRole("button", { name: "Read the photos" }).click();
+
+  await expect(sheet.getByRole("heading", { name: "Check the photos" })).toBeVisible();
+  // Eggs recounted, butter and cheddar added; milk is already right.
+  await expect(sheet.getByRole("button", { name: "Make 3 changes" })).toBeVisible();
+  await expect(sheet.getByText("Fridgely had 1")).toBeVisible();
+  await sheet.getByRole("checkbox", { name: /^Spinach/ }).click();
+  await sheet.getByRole("button", { name: "Make 4 changes" }).click();
+
+  await expect(page.getByRole("status")).toHaveText(/Fridge updated/);
+  await expect(page.getByRole("button", { name: /^Spinach(?! and)/ })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: /^Butter/ })).toBeVisible();
+  await expect(page.getByRole("button", { name: /^Egg/ }).first()).toContainText("6");
+});
+
+test("a fridge reply in the wrong format says how to fix it", async ({ page }) => {
+  await launch(page, { tab: "fridge" });
+  await page.getByRole("button", { name: "Scan your fridge" }).click();
+  await topSheet(page).getByRole("textbox", { name: "Paste the reply here" }).fill("Sorry, I can't see any food.");
+  await topSheet(page).getByRole("button", { name: "Read the photos" }).click();
+  await expect(topSheet(page).getByRole("alert")).toContainText("FRIDGELY FRIDGE to END");
+});

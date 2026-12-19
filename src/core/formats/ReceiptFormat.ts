@@ -1,6 +1,7 @@
-import { ItemUnit } from "../domain/FoodTypes";
-import { characters, isLetter, trimCharacters, trimWhitespace, trimWhitespaceAndNewlines } from "../strings";
+import type { ItemUnit } from "../domain/FoodTypes";
+import { characters, isLetter, trimWhitespace, trimWhitespaceAndNewlines } from "../strings";
 import { AssistantRecipeFormat } from "./AssistantRecipeFormat";
+import { AssistantReply } from "./AssistantReply";
 
 /** One line of the shopping list, as sent to the assistant with a receipt. */
 export class ShoppingListSnapshot {
@@ -67,11 +68,6 @@ export interface ReceiptPlan {
 
 const marker = "FRIDGELY RECEIPT";
 
-/** Units the assistant may use, in the order they're listed in the prompt. */
-const unitWords: readonly (readonly [string, ItemUnit])[] = [
-  ["count", "count"], ["g", "g"], ["kg", "kg"], ["ml", "ml"], ["l", "l"], ["oz", "oz"], ["lb", "lb"], ["pack", "pack"],
-];
-
 /**
  * The copy-and-paste receipt import. Fridgely never calls a model itself: the person
  * copies `prompt(list)` (which carries a snapshot of their shopping list) into an
@@ -81,9 +77,6 @@ const unitWords: readonly (readonly [string, ItemUnit])[] = [
  */
 export const ReceiptFormat = {
   marker,
-
-  /** Units the assistant may use, in the order they're listed in the prompt. */
-  unitWords,
 
   /** The prompt to copy, with the shopping list as it is right now. */
   prompt(list: readonly ShoppingListSnapshot[]): string {
@@ -98,7 +91,7 @@ export const ReceiptFormat = {
             let line = `- ${item.name}`;
             const details: string[] = [];
             if (item.quantity !== null && item.quantity > 0) {
-              details.push(`want ${number(item.quantity)}${item.unit === "count" ? "" : ` ${word(item.unit)}`}`);
+              details.push(`want ${AssistantReply.amount(item.quantity, item.unit)}`);
             }
             const note = trimWhitespaceAndNewlines(item.note);
             if (note.length > 0) details.push(note);
@@ -107,7 +100,7 @@ export const ReceiptFormat = {
           })
           .join("\n");
     }
-    const units = unitWords.map(([unitWord]) => unitWord).join(", ");
+    const units = AssistantReply.unitList;
     return [
       "I just bought groceries. I'm attaching my receipt or online order. Read it, match it against my shopping list below, and reply in the exact format at the end so my app can read it.",
       "",
@@ -142,15 +135,12 @@ export const ReceiptFormat = {
    * around the block. Lines that don't have a food and a number are skipped.
    */
   parse(text: string): ReceiptImport | null {
-    let lines = text.replaceAll("\r\n", "\n").replaceAll("\r", "\n").split("\n");
-    const start = lines.findIndex((line) => clean(line).toUpperCase().includes(marker));
-    if (start >= 0) lines = lines.slice(start + 1);
-
+    const lines = AssistantReply.lines(text, marker);
     let currency: string | null = null;
     const items: ReceiptLine[] = [];
     let started = false;
     for (const raw of lines) {
-      const line = clean(raw);
+      const line = AssistantReply.clean(raw);
       if (line.startsWith("```")) {
         if (started) break;
         continue;
@@ -178,40 +168,12 @@ export const ReceiptFormat = {
   },
 } as const;
 
-const bullets = new Set(["-", "*", "•", "–", "—", "·"]);
-
 function itemFrom(line: string): ReceiptLine | null {
-  let text = line;
-  const chars = characters(text);
-  if (chars.length > 0 && bullets.has(chars[0])) {
-    text = chars.slice(1).join("");
-  }
-  const parts = text.split("|").map((part) => trimWhitespace(part));
+  const parts = AssistantReply.parts(line);
   if (parts.length < 3 || parts[0].length === 0) return null;
   const quantity = AssistantRecipeFormat.decimal(parts[1]);
   if (quantity === null || !(quantity > 0)) return null;
-  const unitWord = trimCharacters(parts[2].toLowerCase(), ". ");
-  const unit = unitWords.find(([candidate]) => candidate === unitWord)?.[1] ?? ItemUnit.fromUnitWord(unitWord) ?? "count";
   const price = parts.length > 3 ? AssistantRecipeFormat.decimal(parts[3]) : null;
-  let listName: string | null = parts.length > 4 ? parts[4] : null;
-  if (listName !== null && (listName.length === 0 || listName === "-" || listName === "–" || listName.toLowerCase() === "none")) {
-    listName = null;
-  }
-  return new ReceiptLine({ name: parts[0], quantity, unit, price, listName });
-}
-
-function clean(line: string): string {
-  let text = trimWhitespace(line);
-  if (text.startsWith("```")) return text;
-  text = text.replaceAll("**", "").replaceAll("`", "");
-  while (text.startsWith("#")) text = text.slice(1);
-  return trimWhitespace(text);
-}
-
-function number(value: number): string {
-  return Number.isInteger(value) ? String(Math.trunc(value)) : String(value);
-}
-
-function word(unit: ItemUnit): string {
-  return unitWords.find(([, candidate]) => candidate === unit)?.[0] ?? unit;
+  const listName = AssistantReply.optional(parts.length > 4 ? parts[4] : null);
+  return new ReceiptLine({ name: parts[0], quantity, unit: AssistantReply.unit(parts[2]), price, listName });
 }
